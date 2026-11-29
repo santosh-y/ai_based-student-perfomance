@@ -1,0 +1,6 @@
+{
+  "name": "AI-Based Student Performance Prediction System",
+  "description": "College academic analytics, risk evaluation, and student performance prediction dashboard built with React, TypeScript, Node.js, and Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

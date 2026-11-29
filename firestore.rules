@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function emailToKey(email) {
+      return email.lower().replace('[^a-z0-9_-]', '_');
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ssantoshy51@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isBootstrapAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email is string &&
+          exists(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email))) &&
+          get(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email))).data.email == request.auth.token.email.lower() &&
+          get(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email))).data.role == 'ADMIN' &&
+          get(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email))).data.status != 'DISABLED'
+        )
+      );
+    }
+
+    function hasActiveAuthorizedAccount() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email)))
+        && get(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email))).data.email == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email))).data.status != 'DISABLED';
+    }
+
+    function isActiveMember() {
+      return isAdmin() || (
+        hasActiveAuthorizedAccount() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid))
+      );
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 300));
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'department', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && (!('department' in data) || (data.department is string && data.department.size() <= 100))
+        && data.role in ['FACULTY', 'ADMIN']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedAccount(data) {
+      return data.keys().hasAll(['accountKey', 'email', 'displayName', 'department', 'role', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['accountKey', 'email', 'displayName', 'department', 'role', 'status', 'linkedUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.accountKey)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120 && data.email == data.email.lower()
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 100
+        && data.role in ['FACULTY', 'ADMIN']
+        && data.status in ['PENDING', 'ACTIVE', 'DISABLED']
+        && (!('linkedUid' in data) || isValidId(data.linkedUid))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStudentRecord(data) {
+      return data.keys().hasAll([
+          'recordId', 'studentId', 'studentName', 'currentSemester',
+          'attendancePercent', 'internalMarks', 'assignmentMarks', 'previousBacklogs',
+          'academicRisk', 'performanceCategory', 'academicScore', 'riskScore',
+          'predictionReasons', 'facultyRecommendations', 'predictionSource',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'recordId', 'studentId', 'studentName', 'currentSemester',
+          'previousSemesterSgpa', 'overallCgpa',
+          'attendancePercent', 'internalMarks', 'assignmentMarks', 'previousBacklogs',
+          'academicRisk', 'performanceCategory', 'academicScore', 'riskScore',
+          'predictionReasons', 'facultyRecommendations', 'predictionSource',
+          'modelVersion', 'predictionStatus', 'predictionEndpoint', 'isDemo',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.recordId)
+        && isValidId(data.studentId) && data.studentId.size() >= 2 && data.studentId.size() <= 40
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && data.currentSemester is int && data.currentSemester >= 1 && data.currentSemester <= 8
+        && (
+          (
+            data.currentSemester == 1 &&
+            (!('previousSemesterSgpa' in data) || data.previousSemesterSgpa == null) &&
+            (!('overallCgpa' in data) || data.overallCgpa == null)
+          ) || (
+            data.currentSemester >= 2 && data.currentSemester <= 8 &&
+            'previousSemesterSgpa' in data && data.previousSemesterSgpa is number && data.previousSemesterSgpa >= 0 && data.previousSemesterSgpa <= 10 &&
+            'overallCgpa' in data && data.overallCgpa is number && data.overallCgpa >= 0 && data.overallCgpa <= 10
+          )
+        )
+        && data.attendancePercent is number && data.attendancePercent >= 0 && data.attendancePercent <= 100
+        && data.internalMarks is number && data.internalMarks >= 0 && data.internalMarks <= 50
+        && data.assignmentMarks is number && data.assignmentMarks >= 0 && data.assignmentMarks <= 10
+        && data.previousBacklogs is number && data.previousBacklogs >= 0 && data.previousBacklogs <= 50
+        && data.academicRisk in ['At Risk', 'Not At Risk']
+        && data.performanceCategory in ['Excellent', 'Good', 'Average', 'Poor']
+        && data.academicScore is number && data.academicScore >= 0 && data.academicScore <= 100
+        && data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100
+        && isValidStringList(data.predictionReasons, 10)
+        && isValidStringList(data.facultyRecommendations, 10)
+        && data.predictionSource is string && data.predictionSource.size() >= 1 && data.predictionSource.size() <= 60
+        && (!('modelVersion' in data) || (data.modelVersion is string && data.modelVersion.size() >= 1 && data.modelVersion.size() <= 60))
+        && (!('predictionStatus' in data) || data.predictionStatus in ['ML_PREDICTED', 'DEMO_RULE_BASED'])
+        && (!('predictionEndpoint' in data) || (data.predictionEndpoint is string && data.predictionEndpoint.size() >= 1 && data.predictionEndpoint.size() <= 80))
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSystemSetting(data) {
+      return data.keys().hasAll(['settingId', 'attendanceThreshold', 'mlApiEndpoint', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['settingId', 'attendanceThreshold', 'mlApiEndpoint', 'updatedBy', 'updatedAt'])
+        && isValidId(data.settingId) && data.settingId.size() <= 64
+        && data.attendanceThreshold is number && data.attendanceThreshold >= 0 && data.attendanceThreshold <= 100
+        && data.mlApiEndpoint is string && data.mlApiEndpoint.size() <= 300
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Collection (No public self-registration; requires Admin or active AuthorizedAccount)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isBootstrapAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().uid == request.auth.uid
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().role == 'ADMIN') ||
+          (
+            hasActiveAuthorizedAccount() &&
+            incoming().role == get(/databases/$(database)/documents/authorizedAccounts/$(emailToKey(request.auth.token.email))).data.role
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'department', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Authorized Accounts Collection (Admin-provisioned faculty/admin allowlist)
+    match /authorizedAccounts/{accountKey} {
+      allow get: if isVerifiedUser() && isValidId(accountKey) && (
+        accountKey == emailToKey(request.auth.token.email) || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (isBootstrapAdmin() || resource.data.createdBy == request.auth.uid);
+
+      allow create: if isAdmin()
+        && isValidId(accountKey)
+        && isValidAuthorizedAccount(incoming())
+        && incoming().accountKey == accountKey
+        && incoming().accountKey == emailToKey(incoming().email)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(accountKey)
+        && isValidAuthorizedAccount(incoming())
+        && incoming().accountKey == existing().accountKey
+        && incoming().email == existing().email
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            accountKey == emailToKey(request.auth.token.email) &&
+            existing().email == request.auth.token.email.lower() &&
+            existing().status == 'PENDING' &&
+            incoming().status == 'ACTIVE' &&
+            incoming().linkedUid == request.auth.uid &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'linkedUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(accountKey);
+    }
+
+    // Admins Collection
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isBootstrapAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminMarker(incoming())
+        && incoming().uid == adminId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Students Collection (Faculty strictly isolated to ownerUid == request.auth.uid)
+    match /students/{recordId} {
+      allow get: if isActiveMember() && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isBootstrapAdmin());
+
+      allow create: if isActiveMember()
+        && isValidId(recordId)
+        && isValidStudentRecord(incoming())
+        && incoming().recordId == recordId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isActiveMember()
+        && isValidId(recordId)
+        && isValidStudentRecord(incoming())
+        && incoming().recordId == existing().recordId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentId', 'studentName', 'currentSemester',
+              'previousSemesterSgpa', 'overallCgpa',
+              'attendancePercent', 'internalMarks', 'assignmentMarks', 'previousBacklogs',
+              'academicRisk', 'performanceCategory', 'academicScore', 'riskScore',
+              'predictionReasons', 'facultyRecommendations', 'predictionSource',
+              'modelVersion', 'predictionStatus', 'predictionEndpoint',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isActiveMember() && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // System Settings Collection
+    match /systemSettings/{settingId} {
+      allow get: if isActiveMember() && isValidId(settingId);
+      allow list: if isBootstrapAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && isValidSystemSetting(incoming())
+        && incoming().settingId == settingId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && isValidSystemSetting(incoming())
+        && incoming().settingId == existing().settingId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'attendanceThreshold', 'mlApiEndpoint', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+  }
+}

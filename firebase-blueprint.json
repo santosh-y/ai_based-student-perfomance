@@ -1,0 +1,356 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated faculty or administrator account profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified institutional email address.",
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the faculty member or administrator.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL.",
+          "maxLength": 512
+        },
+        "role": {
+          "type": "string",
+          "enum": ["FACULTY", "ADMIN"],
+          "description": "Access role assigned to the user."
+        },
+        "department": {
+          "type": "string",
+          "description": "Academic department name.",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "AuthorizedAccount": {
+      "title": "AuthorizedAccount",
+      "description": "Admin-provisioned faculty or admin account authorization record blocking public self-registration.",
+      "type": "object",
+      "properties": {
+        "accountKey": {
+          "type": "string",
+          "description": "Normalized deterministic identifier derived from institutional email.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase institutional email address.",
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Full name of the faculty member.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "department": {
+          "type": "string",
+          "description": "Academic department.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["FACULTY", "ADMIN"],
+          "description": "Assigned institutional role."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACTIVE", "DISABLED"],
+          "description": "Activation status of the provisioned account."
+        },
+        "linkedUid": {
+          "type": "string",
+          "description": "Firebase Auth UID linked once the faculty member signs in.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the administrator who created this account.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of provisioning."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last status or role update."
+        }
+      },
+      "required": [
+        "accountKey",
+        "email",
+        "displayName",
+        "department",
+        "role",
+        "status",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted database marker granting administrator privileges.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the administrator.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Administrator email address.",
+          "maxLength": 120
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of the administrator who granted this role.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Academic profile and prediction output for a student.",
+      "type": "object",
+      "properties": {
+        "recordId": {
+          "type": "string",
+          "description": "Firestore document identifier.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Institutional student identifier.",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Full name of the student.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "currentSemester": {
+          "type": "number",
+          "description": "Current semester between 1 and 8."
+        },
+        "previousSemesterSgpa": {
+          "type": "number",
+          "description": "Previous semester SGPA (0-10), omitted or null for Semester 1."
+        },
+        "overallCgpa": {
+          "type": "number",
+          "description": "Overall CGPA (0-10), omitted or null for Semester 1."
+        },
+        "attendancePercent": {
+          "type": "number",
+          "description": "Attendance percentage (0-100)."
+        },
+        "internalMarks": {
+          "type": "number",
+          "description": "Internal assessment marks (0-50)."
+        },
+        "assignmentMarks": {
+          "type": "number",
+          "description": "Assignment marks (0-10)."
+        },
+        "previousBacklogs": {
+          "type": "number",
+          "description": "Number of previous academic backlogs."
+        },
+        "academicRisk": {
+          "type": "string",
+          "enum": ["At Risk", "Not At Risk"],
+          "description": "Academic risk classification."
+        },
+        "performanceCategory": {
+          "type": "string",
+          "enum": ["Excellent", "Good", "Average", "Poor"],
+          "description": "Performance tier classification."
+        },
+        "academicScore": {
+          "type": "number",
+          "description": "Computed academic score (0-100)."
+        },
+        "riskScore": {
+          "type": "number",
+          "description": "Computed risk score (0-100)."
+        },
+        "predictionReasons": {
+          "type": "array",
+          "description": "Factors explaining the prediction output."
+        },
+        "facultyRecommendations": {
+          "type": "array",
+          "description": "Actionable recommendations for faculty advisors."
+        },
+        "predictionSource": {
+          "type": "string",
+          "description": "Identifier of the modular prediction engine used.",
+          "maxLength": 60
+        },
+        "modelVersion": {
+          "type": "string",
+          "description": "Version identifier of the ML model or demo evaluator used.",
+          "maxLength": 60
+        },
+        "predictionStatus": {
+          "type": "string",
+          "enum": ["ML_PREDICTED", "DEMO_RULE_BASED"],
+          "description": "Explicit status distinguishing live ML predictions from demo standby mode."
+        },
+        "predictionEndpoint": {
+          "type": "string",
+          "description": "Logical or FastAPI endpoint path used for the evaluation.",
+          "maxLength": 80
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "True only for synthetic demo student records generated for testing."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "UID of the faculty member who created the record.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "recordId",
+        "studentId",
+        "studentName",
+        "currentSemester",
+        "attendancePercent",
+        "internalMarks",
+        "assignmentMarks",
+        "previousBacklogs",
+        "academicRisk",
+        "performanceCategory",
+        "academicScore",
+        "riskScore",
+        "predictionReasons",
+        "facultyRecommendations",
+        "predictionSource",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Administrative configuration for thresholds and external Python Scikit-learn API routing.",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "description": "Configuration document key.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attendanceThreshold": {
+          "type": "number",
+          "description": "Minimum attendance percentage before flagging risk."
+        },
+        "mlApiEndpoint": {
+          "type": "string",
+          "description": "Configured external Python Scikit-learn prediction service URL.",
+          "maxLength": 300
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of administrator who updated settings.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of update."
+        }
+      },
+      "required": ["settingId", "attendanceThreshold", "mlApiEndpoint", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Faculty and administrator user profiles isolated by owner UID."
+    },
+    "/authorizedAccounts/{accountKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedAccount" },
+      "description": "Admin-provisioned faculty and admin account authorizations."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin role assignment documents."
+    },
+    "/students/{recordId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Evaluated student academic records and predictions."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "System-wide prediction configuration managed by admins."
+    }
+  }
+}
