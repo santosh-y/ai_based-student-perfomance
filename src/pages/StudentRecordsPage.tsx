@@ -15,15 +15,17 @@ import { useAuth } from '../context/AuthContext';
 import { useStudentRecords } from '../hooks/useStudentRecords';
 import {
   filterStudentRecords,
-  type RecordOriginFilter,
   type StudentRecordFilters,
 } from '../lib/analyticsHelpers';
 import { downloadPredictionResultsExcel } from '../lib/excelPredictionHelpers';
-import type {
-  AcademicRiskStatus,
-  NavRouteId,
-  PerformanceCategory,
-  StudentRecord,
+import {
+  CSE_BRANCH,
+  CSE_SECTIONS,
+  type AcademicRiskStatus,
+  type CseSection,
+  type NavRouteId,
+  type PerformanceCategory,
+  type StudentRecord,
 } from '../types/academic';
 
 interface StudentRecordsPageProps {
@@ -32,10 +34,10 @@ interface StudentRecordsPageProps {
 
 const DEFAULT_FILTERS: StudentRecordFilters = {
   searchQuery: '',
+  section: 'ALL',
   semester: 'ALL',
   academicRisk: 'ALL',
   performanceCategory: 'ALL',
-  recordOrigin: 'ALL',
 };
 
 const PAGE_SIZE = 50;
@@ -70,10 +72,10 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
 
   const hasActiveFilters =
     filters.searchQuery.trim() !== '' ||
+    (filters.section ?? 'ALL') !== 'ALL' ||
     filters.semester !== 'ALL' ||
     filters.academicRisk !== 'ALL' ||
-    filters.performanceCategory !== 'ALL' ||
-    (filters.recordOrigin ?? 'ALL') !== 'ALL';
+    filters.performanceCategory !== 'ALL';
 
   const handleExportFiltered = () => {
     if (filteredRecords.length === 0) return;
@@ -84,6 +86,8 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
         input: {
           studentId: r.studentId,
           studentName: r.studentName,
+          branch: r.branch ?? CSE_BRANCH,
+          section: r.section ?? 'A',
           currentSemester: r.currentSemester,
           previousSemesterSgpa: r.previousSemesterSgpa,
           overallCgpa: r.overallCgpa,
@@ -231,19 +235,22 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
 
           <div className="flex items-center gap-2">
             <select
-              aria-label="Filter by record origin"
-              value={filters.recordOrigin ?? 'ALL'}
+              aria-label="Filter by CSE section"
+              value={filters.section ?? 'ALL'}
               onChange={(e) =>
                 setFilters((f) => ({
                   ...f,
-                  recordOrigin: e.target.value as RecordOriginFilter,
+                  section: e.target.value as 'ALL' | CseSection,
                 }))
               }
               className="flex-1 px-3 py-2 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="ALL">All Sources</option>
-              <option value="REAL_ONLY">Real Records</option>
-              <option value="DEMO_ONLY">Synthetic Demo</option>
+              <option value="ALL">All CSE Sections</option>
+              {CSE_SECTIONS.map((sec) => (
+                <option key={sec} value={sec}>
+                  CSE · Section {sec}
+                </option>
+              ))}
             </select>
 
             {hasActiveFilters && (
@@ -333,6 +340,7 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
                 <tr className="border-b border-slate-800/80 text-xs font-medium text-slate-400 bg-[#0B1224]/60">
                   <th className="py-3 px-4">Student ID</th>
                   <th className="py-3 px-4">Name</th>
+                  <th className="py-3 px-4">Section</th>
                   <th className="py-3 px-4 text-right">Sem</th>
                   <th className="py-3 px-4 text-right">SGPA / CGPA</th>
                   <th className="py-3 px-4 text-right">Attendance</th>
@@ -341,7 +349,6 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
                   <th className="py-3 px-4 text-right">Risk</th>
                   <th className="py-3 px-4">Academic Risk</th>
                   <th className="py-3 px-4">Performance</th>
-                  <th className="py-3 px-4">Model / Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -349,13 +356,6 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
                 {paginatedRecords.map((record) => {
                   const confirmingDelete = confirmDeleteId === record.recordId;
                   const isBusy = deletingId === record.recordId;
-                  const modelVersion =
-                    record.modelVersion || record.predictionSource;
-                  const predStatus =
-                    record.predictionStatus ||
-                    (record.predictionSource.startsWith('DEMO')
-                      ? 'DEMO_RULE_BASED'
-                      : 'ML_PREDICTED');
                   return (
                     <tr
                       key={record.recordId}
@@ -363,14 +363,12 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
                     >
                       <td className="py-3 px-4 font-mono text-xs text-slate-200">
                         <div>{record.studentId}</div>
-                        {record.isDemo && (
-                          <div className="text-[10px] text-amber-300/90 mt-0.5">
-                            SYNTHETIC DEMO
-                          </div>
-                        )}
                       </td>
                       <td className="py-3 px-4 text-slate-100 font-medium">
                         {record.studentName}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs text-blue-300">
+                        CSE-{record.section ?? 'A'}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-300">
                         {record.currentSemester}
@@ -412,20 +410,6 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-200 font-medium">
                         {record.performanceCategory}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-xs">
-                        <div className="text-slate-200 truncate max-w-[140px]">
-                          {modelVersion}
-                        </div>
-                        <div
-                          className={
-                            predStatus === 'ML_PREDICTED'
-                              ? 'text-emerald-400'
-                              : 'text-amber-300'
-                          }
-                        >
-                          {predStatus}
-                        </div>
                       </td>
                       <td className="py-3 px-4 text-right">
                         {confirmingDelete ? (

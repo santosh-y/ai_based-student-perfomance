@@ -11,7 +11,14 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
-import type { PredictionOutput, StudentAcademicInput } from '../types/academic';
+import {
+  CSE_BRANCH,
+  CSE_SECTIONS,
+  type CseBranch,
+  type CseSection,
+  type PredictionOutput,
+  type StudentAcademicInput,
+} from '../types/academic';
 
 export interface BackendHealthStatus {
   status: string;
@@ -117,6 +124,8 @@ export interface PredictionEvaluationResponse {
 export interface StudentFormDraft {
   studentId: string;
   studentName: string;
+  branch: CseBranch;
+  section: CseSection;
   currentSemester: number;
   previousSemesterSgpa: string;
   overallCgpa: string;
@@ -158,7 +167,13 @@ export function validateStudentFormDraft(draft: StudentFormDraft): {
 
   const studentId = draft.studentId.trim();
   const studentName = draft.studentName.trim();
+  const branch = CSE_BRANCH;
+  const section = draft.section;
   const semester = Number(draft.currentSemester);
+
+  if (!CSE_SECTIONS.includes(section)) {
+    errors.section = 'Select Section A, B, or C.';
+  }
 
   if (!/^[a-zA-Z0-9_-]{2,40}$/.test(studentId)) {
     errors.studentId =
@@ -260,6 +275,8 @@ export function validateStudentFormDraft(draft: StudentFormDraft): {
     parsed: normalizeStudentInput({
       studentId,
       studentName,
+      branch,
+      section,
       currentSemester: semester,
       previousSemesterSgpa: sgpaValue,
       overallCgpa: cgpaValue,
@@ -385,6 +402,10 @@ export async function saveStudentPredictionToFirestore(
     recordId,
     studentId: normalized.studentId.slice(0, 40),
     studentName: normalized.studentName.slice(0, 120),
+    branch: CSE_BRANCH,
+    section: CSE_SECTIONS.includes(normalized.section as CseSection)
+      ? normalized.section
+      : 'A',
     currentSemester: normalized.currentSemester,
     attendancePercent: normalized.attendancePercent,
     internalMarks: normalized.internalMarks,
@@ -529,6 +550,10 @@ export async function saveBulkPredictionsToFirestore(
         recordId,
         studentId: normalized.studentId.slice(0, 40),
         studentName: normalized.studentName.slice(0, 120),
+        branch: CSE_BRANCH,
+        section: CSE_SECTIONS.includes(normalized.section as CseSection)
+          ? normalized.section
+          : 'A',
         currentSemester: normalized.currentSemester,
         attendancePercent: normalized.attendancePercent,
         internalMarks: normalized.internalMarks,

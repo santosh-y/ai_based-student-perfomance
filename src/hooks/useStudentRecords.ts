@@ -37,7 +37,9 @@ export function useStudentRecords() {
     const unsubscribe = onSnapshot(
       studentsQuery,
       (snapshot) => {
-        const items = snapshot.docs.map((d) => d.data() as StudentRecord);
+        const items = snapshot.docs
+          .map((d) => d.data() as StudentRecord)
+          .filter((r) => r.isDemo !== true);
         setRecords(sortStudentRecordsNewestFirst(items));
         setLoading(false);
       },

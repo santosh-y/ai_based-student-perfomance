@@ -16,11 +16,8 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  Database,
-  Info,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UserPlus,
   Users,
@@ -31,19 +28,7 @@ import {
   isValidInstitutionalEmail,
   normalizeEmail,
 } from '../lib/authHelpers';
-import {
-  DEMO_SEMESTER_DISTRIBUTION,
-  DEMO_TOTAL_TARGET,
-} from '../lib/demoDataGenerator';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import {
-  deleteAllDemoRecords,
-  generateAndSaveDemoDataset,
-  getVerifiedDemoRecordCount,
-  type DemoBatchProgress,
-  type DemoDeletionSummary,
-  type DemoGenerationSummary,
-} from '../services/demoDataService';
 import type {
   AuthorizedAccount,
   NavRouteId,
@@ -62,7 +47,7 @@ export function AdminPanelPage({ onNavigate }: AdminPanelPageProps) {
 
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
-  const [department, setDepartment] = useState('Computer Science');
+  const [department, setDepartment] = useState('CSE');
   const [role, setRole] = useState<UserRole>('FACULTY');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -70,20 +55,6 @@ export function AdminPanelPage({ onNavigate }: AdminPanelPageProps) {
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-
-  const [demoCount, setDemoCount] = useState<number | null>(null);
-  const [loadingDemoCount, setLoadingDemoCount] = useState(false);
-  const [confirmGenerateDemo, setConfirmGenerateDemo] = useState(false);
-  const [confirmDeleteDemo, setConfirmDeleteDemo] = useState(false);
-  const [demoBusy, setDemoBusy] = useState<'generate' | 'delete' | null>(null);
-  const [demoProgress, setDemoProgress] = useState<DemoBatchProgress | null>(
-    null
-  );
-  const [demoGenSummary, setDemoGenSummary] =
-    useState<DemoGenerationSummary | null>(null);
-  const [demoDeleteSummary, setDemoDeleteSummary] =
-    useState<DemoDeletionSummary | null>(null);
-  const [demoError, setDemoError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAuthReady || !user || !isAdmin) {
@@ -137,25 +108,6 @@ export function AdminPanelPage({ onNavigate }: AdminPanelPageProps) {
     );
 
     return () => unsubscribe();
-  }, [isAuthReady, user, isAdmin, isBootstrapAdmin]);
-
-  useEffect(() => {
-    if (!isAuthReady || !user || !isAdmin) return;
-    let active = true;
-    setLoadingDemoCount(true);
-    getVerifiedDemoRecordCount(user.uid, isBootstrapAdmin)
-      .then((count) => {
-        if (active) setDemoCount(count);
-      })
-      .catch(() => {
-        // Handled via ErrorBoundary if permissions fail
-      })
-      .finally(() => {
-        if (active) setLoadingDemoCount(false);
-      });
-    return () => {
-      active = false;
-    };
   }, [isAuthReady, user, isAdmin, isBootstrapAdmin]);
 
   if (!isAdmin) {
@@ -338,60 +290,6 @@ export function AdminPanelPage({ onNavigate }: AdminPanelPageProps) {
       handleFirestoreError(err, OperationType.DELETE, docPath);
     } finally {
       setBusyKey(null);
-    }
-  };
-
-  const handleGenerateDemoData = async () => {
-    if (!user) return;
-    setConfirmGenerateDemo(false);
-    setDemoError(null);
-    setDemoGenSummary(null);
-    setDemoDeleteSummary(null);
-    setDemoBusy('generate');
-
-    try {
-      const summary = await generateAndSaveDemoDataset({
-        ownerUid: user.uid,
-        isBootstrapAdmin,
-        onProgress: (p) => setDemoProgress(p),
-      });
-      setDemoGenSummary(summary);
-      setDemoCount(summary.verifiedSavedCount);
-    } catch (err) {
-      setDemoError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to generate and save synthetic demo records.'
-      );
-    } finally {
-      setDemoBusy(null);
-    }
-  };
-
-  const handleDeleteDemoData = async () => {
-    if (!user) return;
-    setConfirmDeleteDemo(false);
-    setDemoError(null);
-    setDemoGenSummary(null);
-    setDemoDeleteSummary(null);
-    setDemoBusy('delete');
-
-    try {
-      const summary = await deleteAllDemoRecords({
-        ownerUid: user.uid,
-        isBootstrapAdmin,
-        onProgress: (p) => setDemoProgress(p),
-      });
-      setDemoDeleteSummary(summary);
-      setDemoCount(summary.remainingDemoCount);
-    } catch (err) {
-      setDemoError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to delete synthetic demo records.'
-      );
-    } finally {
-      setDemoBusy(null);
     }
   };
 
@@ -689,292 +587,6 @@ export function AdminPanelPage({ onNavigate }: AdminPanelPageProps) {
           )}
         </section>
       </div>
-
-      {/* Synthetic Demo Dataset Management (1,000 Records) */}
-      <section className="rounded-xl bg-[#0F172A] border border-slate-800/80 p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-amber-300">
-              <Database className="w-3.5 h-3.5 shrink-0" />
-              <span>Synthetic Demo Data · Tagged isDemo: true</span>
-            </div>
-            <h3 className="text-base sm:text-lg font-semibold text-white">
-              Synthetic Student Dataset Generator ({DEMO_TOTAL_TARGET.toLocaleString()} Records)
-            </h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Persists {DEMO_TOTAL_TARGET.toLocaleString()} varied synthetic
-              student records to Cloud Firestore in controlled batches without
-              modifying real student records.
-            </p>
-          </div>
-
-          <div className="rounded-lg bg-[#080D1A] border border-slate-800 px-4 py-2.5 text-right shrink-0">
-            <div className="text-[11px] text-slate-400">
-              Verified Demo Records in Firestore
-            </div>
-            <div className="text-xl font-semibold font-mono tabular-nums text-blue-300">
-              {loadingDemoCount ? '—' : (demoCount ?? 0).toLocaleString()}
-            </div>
-          </div>
-        </div>
-
-        {/* Explicit Synthetic Data Notice */}
-        <div className="rounded-lg bg-amber-950/30 border border-amber-500/25 p-3.5 flex items-start gap-3 text-xs text-amber-200 leading-relaxed">
-          <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <span>
-            <strong>Synthetic Testing Data Only:</strong> Generated records are
-            marked <span className="font-mono">isDemo: true</span> and use
-            deterministic rule-based demo outputs. They are not real college
-            records and do not represent trained ML accuracy or evaluation
-            metrics.
-          </span>
-        </div>
-
-        {/* Distribution Matrix */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-xs">
-          {DEMO_SEMESTER_DISTRIBUTION.map((item) => (
-            <div
-              key={item.semester}
-              className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-3 space-y-1"
-            >
-              <div className="text-slate-400">Sem {item.semester}</div>
-              <div className="font-mono tabular-nums text-sm font-semibold text-slate-100">
-                {item.count}
-              </div>
-              <div className="text-[10px] text-slate-500">
-                {item.semester === 1 ? 'No GPA · 0 BL' : 'SGPA/CGPA'}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {demoError && (
-          <div
-            role="alert"
-            className="rounded-lg bg-rose-950/50 border border-rose-500/30 p-3.5 flex items-start gap-3 text-sm text-rose-200"
-          >
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            <span>{demoError}</span>
-          </div>
-        )}
-
-        {/* Batch Progress Indicator */}
-        {demoBusy && demoProgress && (
-          <div className="rounded-lg bg-[#080D1A] border border-slate-800 p-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-blue-300">
-                {demoBusy === 'generate'
-                  ? `Writing controlled batches (${demoProgress.currentBatch}/${demoProgress.totalBatches})...`
-                  : `Deleting demo records (${demoProgress.currentBatch}/${demoProgress.totalBatches})...`}
-              </span>
-              <span className="text-slate-200 tabular-nums">
-                {demoProgress.processed} / {demoProgress.total}
-              </span>
-            </div>
-            <progress
-              value={demoProgress.processed}
-              max={Math.max(1, demoProgress.total)}
-              aria-label="Synthetic demo batch progress"
-              className="w-full h-2 rounded-full overflow-hidden bg-slate-800 [&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:bg-gradient-to-r [&::-webkit-progress-value]:from-blue-500 [&::-webkit-progress-value]:to-purple-500 [&::-moz-progress-bar]:bg-blue-500"
-            />
-          </div>
-        )}
-
-        {/* Generation Completion Summary */}
-        {demoGenSummary && (
-          <div
-            role="status"
-            className="rounded-lg bg-emerald-950/35 border border-emerald-500/30 p-4 space-y-3 text-xs text-emerald-100"
-          >
-            <div className="flex items-center gap-2 font-semibold text-sm text-emerald-300">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
-                Synthetic Demo Dataset Saved &amp; Verified in Cloud Firestore
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono tabular-nums">
-              <div className="rounded bg-[#080D1A]/70 p-2.5">
-                <div className="text-slate-400">Generated</div>
-                <div className="text-sm font-semibold text-white">
-                  {demoGenSummary.generatedCount}
-                </div>
-              </div>
-              <div className="rounded bg-[#080D1A]/70 p-2.5">
-                <div className="text-slate-400">Batch Succeeded</div>
-                <div className="text-sm font-semibold text-emerald-400">
-                  {demoGenSummary.succeededCount}
-                </div>
-              </div>
-              <div className="rounded bg-[#080D1A]/70 p-2.5">
-                <div className="text-slate-400">Batch Errors</div>
-                <div className="text-sm font-semibold text-rose-400">
-                  {demoGenSummary.failedCount}
-                </div>
-              </div>
-              <div className="rounded bg-[#080D1A]/70 p-2.5">
-                <div className="text-slate-400">Firestore Verified</div>
-                <div className="text-sm font-semibold text-blue-300">
-                  {demoGenSummary.verifiedSavedCount}
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => onNavigate('dashboard')}
-                className="text-blue-300 hover:text-blue-200 font-medium underline underline-offset-2"
-              >
-                Open Dashboard
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('analytics')}
-                className="text-blue-300 hover:text-blue-200 font-medium underline underline-offset-2"
-              >
-                Open Analytics
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('student-records')}
-                className="text-blue-300 hover:text-blue-200 font-medium underline underline-offset-2"
-              >
-                Browse Student Records
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Deletion Completion Summary */}
-        {demoDeleteSummary && (
-          <div
-            role="status"
-            className="rounded-lg bg-slate-900 border border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-200"
-          >
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>
-                Deleted{' '}
-                <strong className="font-mono">
-                  {demoDeleteSummary.deletedCount}
-                </strong>{' '}
-                synthetic demo records (<span className="font-mono">isDemo: true</span>).
-                Verified remaining demo records:{' '}
-                <strong className="font-mono">
-                  {demoDeleteSummary.remainingDemoCount}
-                </strong>
-                . Real student records were untouched.
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Inline Confirmation: Generate 1,000 Records */}
-        {confirmGenerateDemo && (
-          <div className="rounded-lg bg-blue-950/35 border border-blue-500/35 p-4 space-y-3">
-            <div className="text-sm font-medium text-white">
-              Confirm Generating {DEMO_TOTAL_TARGET.toLocaleString()} Synthetic
-              Demo Student Records?
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              This will write 1,000 synthetic records (200 in Sem 1, 115 each in
-              Sem 2–7, 110 in Sem 8) to Cloud Firestore tagged{' '}
-              <span className="font-mono text-blue-300">isDemo: true</span>.
-              Existing real student records will not be modified or overwritten.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => void handleGenerateDemoData()}
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium whitespace-nowrap"
-              >
-                Confirm &amp; Save 1,000 Records
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmGenerateDemo(false)}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Inline Confirmation: Delete Demo Data */}
-        {confirmDeleteDemo && (
-          <div className="rounded-lg bg-rose-950/40 border border-rose-500/35 p-4 space-y-3">
-            <div className="text-sm font-medium text-white">
-              Confirm Deleting All Synthetic Demo Records?
-            </div>
-            <p className="text-xs text-rose-200/90 leading-relaxed">
-              This permanently removes only records flagged{' '}
-              <span className="font-mono">isDemo: true</span> (currently{' '}
-              <span className="font-mono">{demoCount ?? 0}</span>). All real
-              student records will be preserved untouched.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => void handleDeleteDemoData()}
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium whitespace-nowrap"
-              >
-                Confirm Delete Demo Data
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteDemo(false)}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <button
-            type="button"
-            disabled={demoBusy !== null || (demoCount ?? 0) > 0}
-            onClick={() => {
-              setConfirmDeleteDemo(false);
-              setConfirmGenerateDemo(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors whitespace-nowrap"
-          >
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>
-              {demoBusy === 'generate'
-                ? 'Generating Demo Dataset...'
-                : 'Generate 1,000 Demo Students'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={demoBusy !== null || (demoCount ?? 0) === 0}
-            onClick={() => {
-              setConfirmGenerateDemo(false);
-              setConfirmDeleteDemo(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#080D1A] hover:bg-rose-950/50 disabled:opacity-50 disabled:cursor-not-allowed border border-rose-500/30 text-rose-300 text-sm font-medium transition-colors whitespace-nowrap"
-          >
-            <Trash2 className="w-4 h-4 shrink-0" />
-            <span>
-              {demoBusy === 'delete'
-                ? 'Deleting Demo Data...'
-                : 'Delete Demo Data'}
-            </span>
-          </button>
-
-          {(demoCount ?? 0) > 0 && (
-            <span className="text-xs text-slate-400">
-              Delete existing demo data before generating a new 1,000-record
-              batch.
-            </span>
-          )}
-        </div>
-      </section>
     </div>
   );
 }

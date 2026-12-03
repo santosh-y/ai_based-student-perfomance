@@ -38,9 +38,16 @@ export interface AuthorizedAccount {
 export type AcademicRiskStatus = 'At Risk' | 'Not At Risk';
 export type PerformanceCategory = 'Excellent' | 'Good' | 'Average' | 'Poor';
 
+export const CSE_BRANCH = 'CSE' as const;
+export type CseBranch = typeof CSE_BRANCH;
+export const CSE_SECTIONS = ['A', 'B', 'C'] as const;
+export type CseSection = (typeof CSE_SECTIONS)[number];
+
 export interface StudentAcademicInput {
   studentId: string;
   studentName: string;
+  branch?: CseBranch;
+  section?: CseSection;
   currentSemester: number; // 1 - 8
   previousSemesterSgpa: number | null; // Hidden & null for Semester 1; 0 - 10 for Semesters 2 - 8
   overallCgpa: number | null; // Hidden & null for Semester 1; 0 - 10 for Semesters 2 - 8

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,17 +10,18 @@ import {
   Lock,
   Play,
   RotateCcw,
-  Server,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
+import { SectionPerformancePanel } from '../components/SectionPerformancePanel';
 import { useAuth } from '../context/AuthContext';
+import { computeSectionPerformanceReport } from '../lib/analyticsHelpers';
 import {
   DEFAULT_EXCEL_VALIDATION_CONFIG,
   downloadExcelTemplate,
   downloadPredictionResultsExcel,
   downloadValidationReportExcel,
-  parseExcelArrayBuffer,
+  parseSpreadsheetFileBuffer,
   REQUIRED_EXCEL_COLUMNS,
   validateAndParseWorksheetRows,
   type BulkEvaluatedRow,
@@ -30,14 +31,14 @@ import {
 } from '../lib/excelPredictionHelpers';
 import {
   evaluateStudentBatchViaApi,
-  fetchMlServiceHealth,
-  fetchPredictionConfig,
   PredictionApiError,
   saveBulkPredictionsToFirestore,
-  type BackendPredictionConfig,
-  type MlServiceHealthStatus,
 } from '../services/predictionService';
-import type { NavRouteId } from '../types/academic';
+import {
+  CSE_SECTIONS,
+  type CseSection,
+  type NavRouteId,
+} from '../types/academic';
 
 interface BulkPredictionPageProps {
   onNavigate: (route: NavRouteId) => void;
@@ -80,37 +81,8 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
   const [expandedRowNumber, setExpandedRowNumber] = useState<number | null>(
     null
   );
-  const [engineConfig, setEngineConfig] =
-    useState<BackendPredictionConfig | null>(null);
-  const [mlHealth, setMlHealth] = useState<MlServiceHealthStatus | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    async function loadStatus() {
-      try {
-        const [cfg, health] = await Promise.all([
-          fetchPredictionConfig(),
-          fetchMlServiceHealth(),
-        ]);
-        if (active) {
-          setEngineConfig(cfg);
-          setMlHealth(health);
-          if (cfg.validationLimits) {
-            setInternalMaxInput(String(cfg.validationLimits.internalMaxMarks));
-            setAssignmentMaxInput(
-              String(cfg.validationLimits.assignmentMaxMarks)
-            );
-          }
-        }
-      } catch {
-        // Non-blocking status check
-      }
-    }
-    void loadStatus();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const [defaultSection, setDefaultSection] = useState<CseSection>('A');
+  const [sectionFilter, setSectionFilter] = useState<'ALL' | CseSection>('ALL');
 
   const parsedInternalMax = Number(internalMaxInput);
   const parsedAssignmentMax = Number(assignmentMaxInput);
@@ -148,21 +120,28 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
     }
   };
 
-  const revalidateLoadedWorkbook = (nextConfig: ExcelValidationConfig) => {
+  const revalidateLoadedWorkbook = (
+    nextConfig: ExcelValidationConfig,
+    nextSection: CseSection = defaultSection
+  ) => {
     if (!parsedWorkbook?.rawMatrix) return;
     const revalidated = validateAndParseWorksheetRows(
       parsedWorkbook.rawMatrix,
       parsedWorkbook.sheetName,
       parsedWorkbook.headerRowOffset ?? 0,
-      nextConfig
+      nextConfig,
+      nextSection
     );
-    setParsedWorkbook(revalidated);
+    setParsedWorkbook({
+      ...revalidated,
+      detectedFormat: parsedWorkbook.detectedFormat,
+    });
     setEvaluatedRows([]);
     setSavedToFirestore(false);
     setExpandedRowNumber(null);
     if (revalidated.headerValid && revalidated.validRows.length > 500) {
       setUploadError(
-        `Workbook has ${revalidated.validRows.length} valid rows, exceeding the 500-row batch limit.`
+        `File has ${revalidated.validRows.length} valid rows, exceeding the 500-row batch limit.`
       );
     } else if (revalidated.headerValid) {
       setUploadError(null);
@@ -219,20 +198,12 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
     setEvaluatedRows([]);
     setSavedToFirestore(false);
     setExpandedRowNumber(null);
-
-    if (!file.name.toLowerCase().endsWith('.xlsx')) {
-      setSelectedFileName(null);
-      setParsedWorkbook(null);
-      setUploadError(
-        'Invalid file format. Only Excel (.xlsx) workbooks with the nine required columns are accepted.'
-      );
-      return;
-    }
+    setSectionFilter('ALL');
 
     if (file.size === 0) {
       setSelectedFileName(null);
       setParsedWorkbook(null);
-      setUploadError('The uploaded Excel file is empty.');
+      setUploadError('The uploaded file is empty.');
       return;
     }
 
@@ -245,7 +216,12 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
 
     try {
       const buffer = await file.arrayBuffer();
-      const parsed = parseExcelArrayBuffer(buffer, activeValidationConfig);
+      const parsed = parseSpreadsheetFileBuffer(
+        buffer,
+        file.name,
+        activeValidationConfig,
+        defaultSection
+      );
       setSelectedFileName(file.name);
       setParsedWorkbook(parsed);
 
@@ -253,11 +229,11 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
         setUploadError(formatHeaderFailureMessage(parsed));
       } else if (parsed.totalDataRows === 0) {
         setUploadError(
-          'The uploaded Excel sheet contains headers but zero student data rows.'
+          'The uploaded file contains headers but zero student data rows.'
         );
       } else if (parsed.validRows.length > 500) {
         setUploadError(
-          `Workbook has ${parsed.validRows.length} valid rows, exceeding the 500-row batch limit.`
+          `File has ${parsed.validRows.length} valid rows, exceeding the 500-row batch limit.`
         );
       }
     } catch (err) {
@@ -265,8 +241,8 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
       setParsedWorkbook(null);
       setUploadError(
         err instanceof Error
-          ? `Failed to parse .xlsx file: ${err.message}`
-          : 'Failed to read the Excel workbook.'
+          ? `Failed to parse uploaded file: ${err.message}`
+          : 'Failed to read the uploaded file.'
       );
     }
   };
@@ -357,11 +333,30 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
     );
   };
 
-  const hasDemoResults = evaluatedRows.some(
-    (r) =>
-      r.prediction.isDemoPrediction !== false ||
-      r.prediction.predictionSource.startsWith('DEMO')
+  const sectionReport = useMemo(
+    () =>
+      computeSectionPerformanceReport(
+        evaluatedRows.map((r) => ({
+          studentId: r.input.studentId,
+          studentName: r.input.studentName,
+          section: r.input.section ?? 'A',
+          currentSemester: r.input.currentSemester,
+          attendancePercent: r.input.attendancePercent,
+          academicScore: r.prediction.academicScore,
+          riskScore: r.prediction.riskScore,
+          academicRisk: r.prediction.academicRisk,
+          performanceCategory: r.prediction.performanceCategory,
+        }))
+      ),
+    [evaluatedRows]
   );
+
+  const filteredEvaluatedRows = useMemo(() => {
+    if (sectionFilter === 'ALL') return evaluatedRows;
+    return evaluatedRows.filter(
+      (r) => (r.input.section ?? 'A') === sectionFilter
+    );
+  }, [evaluatedRows, sectionFilter]);
 
   return (
     <div className="space-y-6">
@@ -369,12 +364,12 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-semibold text-white">
-            Bulk Excel Prediction &amp; Strict Dataset Validation
+            Bulk Student Prediction &amp; Section Analysis (CSE)
           </h2>
           <p className="text-sm text-slate-400">
-            Upload an <span className="font-mono text-slate-300">.xlsx</span>{' '}
-            roster to enforce exact column schemas, inspect the validation
-            report, and run predictions only after every row passes.
+            Upload any spreadsheet or data file (.xlsx, .xls, .csv, .tsv, .ods,
+            .json) to analyze CSE students across Sections A, B, and C, predict
+            overall performance, and identify top and at-risk performers.
           </p>
         </div>
 
@@ -399,47 +394,6 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
         </div>
       </div>
 
-      {/* FastAPI Batch Routing Banner */}
-      <section className="rounded-xl bg-[#0F172A] border border-slate-800/80 p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <div className="flex flex-wrap items-center gap-6">
-          <div className="flex items-center gap-2">
-            <Server className="w-4 h-4 text-blue-400 shrink-0" />
-            <div>
-              <div className="text-slate-400">Batch Engine Mode</div>
-              <div className="font-mono text-slate-100 font-medium">
-                {engineConfig?.externalApiConfigured
-                  ? 'External Python FastAPI ML'
-                  : 'Demo Rule-Based Standby'}
-              </div>
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Service Health</div>
-            <div
-              className={`font-mono font-medium ${
-                mlHealth?.status === 'ML_READY'
-                  ? 'text-emerald-400'
-                  : mlHealth?.status === 'ML_UNAVAILABLE'
-                  ? 'text-rose-400'
-                  : 'text-amber-300'
-              }`}
-            >
-              {mlHealth?.status ?? 'CHECKING'}
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Sem 1 / Sem 2–8 Routes</div>
-            <div className="font-mono text-blue-300">
-              {engineConfig?.endpoints.semester1 ?? '/api/v1/predict/semester-1'} ·{' '}
-              {engineConfig?.endpoints.semester2to8 ?? '/api/v1/predict/semester-2-8'}
-            </div>
-          </div>
-        </div>
-        <div className="font-mono text-slate-400">
-          Policy: STRICT_NO_SILENT_FALLBACK
-        </div>
-      </section>
-
       {/* Upload & Column Contract Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Upload Zone */}
@@ -448,7 +402,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
             <div className="flex items-center gap-2.5">
               <FileSpreadsheet className="w-4 h-4 text-purple-400 shrink-0" />
               <h3 className="text-base font-semibold text-white">
-                Upload Student Roster (.xlsx)
+                Upload CSE Student Roster (All Formats)
               </h3>
             </div>
             {selectedFileName && (
@@ -520,6 +474,31 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                     Enter a configured maximum between 1 and 10.
                   </p>
                 )}
+              <div className="space-y-1">
+                <label
+                  htmlFor="config-default-section"
+                  className="block text-xs text-slate-300"
+                >
+                  Default CSE Section (if file omits Section column)
+                </label>
+                <select
+                  id="config-default-section"
+                  value={defaultSection}
+                  onChange={(e) => {
+                    const nextSec = e.target.value as CseSection;
+                    setDefaultSection(nextSec);
+                    if (parsedWorkbook?.rawMatrix) {
+                      revalidateLoadedWorkbook(activeValidationConfig, nextSec);
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0F172A] border border-slate-700/80 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {CSE_SECTIONS.map((sec) => (
+                    <option key={sec} value={sec}>
+                      CSE · Section {sec}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -536,12 +515,16 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
             <div className="space-y-1">
               <p className="text-sm font-medium text-slate-100">
                 {selectedFileName
-                  ? `Loaded: ${selectedFileName}`
-                  : 'Drag and drop an Excel (.xlsx) file here'}
+                  ? `Loaded: ${selectedFileName}${
+                      parsedWorkbook?.detectedFormat
+                        ? ` (${parsedWorkbook.detectedFormat})`
+                        : ''
+                    }`
+                  : 'Drag and drop any spreadsheet or data file here'}
               </p>
               <p className="text-xs text-slate-400">
-                Only .xlsx files with all 9 exact columns · Max 5 MB · Up to 500
-                rows
+                Supports .xlsx, .xls, .xlsm, .xlsb, .ods, .csv, .tsv, .txt,
+                .json · Max 5 MB · Up to 500 rows
               </p>
             </div>
 
@@ -550,7 +533,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                 ref={fileInputRef}
                 id="excel-file-upload"
                 type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.csv,.tsv,.txt,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/json,application/vnd.oasis.opendocument.spreadsheet"
                 onChange={handleFileChange}
                 className="sr-only"
               />
@@ -560,7 +543,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
               >
                 <Upload className="w-4 h-4" />
                 <span>
-                  {selectedFileName ? 'Choose Another File' : 'Select .xlsx File'}
+                  {selectedFileName ? 'Choose Another File' : 'Select File'}
                 </span>
               </label>
             </div>
@@ -616,9 +599,23 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
 
           <div className="pt-3 border-t border-slate-800/80 space-y-2 text-xs text-slate-400 leading-relaxed">
             <p>
-              <strong className="text-slate-200">Exact Column Names:</strong>{' '}
-              Headers must match the nine exact column names above (only leading
-              and trailing spaces are ignored).
+              <strong className="text-slate-200">CSE Branch &amp; Section:</strong>{' '}
+              Include an optional <span className="font-mono text-slate-300">Section</span>{' '}
+              column (<span className="font-mono text-blue-300">A</span>,{' '}
+              <span className="font-mono text-blue-300">B</span>, or{' '}
+              <span className="font-mono text-blue-300">C</span>), or choose a
+              default CSE section on the left. Only CSE branch is supported.
+            </p>
+            <p>
+              <strong className="text-slate-200">Supported Formats:</strong>{' '}
+              Upload <span className="font-mono text-slate-300">.xlsx</span>,{' '}
+              <span className="font-mono text-slate-300">.xls</span>,{' '}
+              <span className="font-mono text-slate-300">.csv</span>,{' '}
+              <span className="font-mono text-slate-300">.tsv</span>,{' '}
+              <span className="font-mono text-slate-300">.ods</span>, or{' '}
+              <span className="font-mono text-slate-300">.json</span>. Common
+              column header aliases (e.g. Roll No, SGPA, CGPA) are matched
+              automatically.
             </p>
             <p>
               <strong className="text-slate-200">Semester 1 Rule:</strong>{' '}
@@ -938,59 +935,56 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
         </section>
       )}
 
+      {/* Section-Wise Overall Performance & Best/Worst Performers */}
+      {evaluatedRows.length > 0 && <SectionPerformancePanel report={sectionReport} />}
+
       {/* Prediction Results Table */}
       {evaluatedRows.length > 0 && (
         <section className="rounded-xl bg-[#0F172A] border border-slate-800/80 overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="px-5 py-4 border-b border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <h3 className="text-base font-semibold text-white">
-                  Processed Prediction Results ({evaluatedRows.length})
+                  Overall Performance Prediction ({filteredEvaluatedRows.length} of{' '}
+                  {evaluatedRows.length} Students)
                 </h3>
               </div>
               <p className="text-xs text-slate-400">
                 {savedToFirestore
                   ? 'Saved to Cloud Firestore under your faculty account.'
-                  : 'Evaluated via modular prediction service.'}
+                  : 'Evaluated across CSE Sections A, B, and C.'}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleDownloadResults}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white text-sm font-medium transition-colors whitespace-nowrap self-start sm:self-auto"
-            >
-              <Download className="w-4 h-4" />
-              <span>Download Results (.xlsx)</span>
-            </button>
-          </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg bg-[#080D1A] border border-slate-800 p-1 text-xs">
+                {(['ALL', ...CSE_SECTIONS] as const).map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setSectionFilter(sec)}
+                    className={`px-2.5 py-1 rounded-md font-mono transition-colors ${
+                      sectionFilter === sec
+                        ? 'bg-blue-600 text-white font-medium'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {sec === 'ALL' ? 'All Sections' : `Sec ${sec}`}
+                  </button>
+                ))}
+              </div>
 
-          {hasDemoResults ? (
-            <div className="px-5 py-3 bg-amber-950/30 border-b border-amber-500/20 flex items-center gap-2.5 text-xs text-amber-200">
-              <Info className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>
-                <strong>Demo Rule-Based Evaluation:</strong> Results carry status{' '}
-                <span className="font-mono">DEMO_RULE_BASED</span> (version{' '}
-                <span className="font-mono">
-                  {evaluatedRows[0]?.prediction.modelVersion ??
-                    'DEMO_RULE_BASED_V1'}
-                </span>
-                ) while the external FastAPI ML URL is unconfigured.
-              </span>
+              <button
+                type="button"
+                onClick={handleDownloadResults}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white text-sm font-medium transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Results (.xlsx)</span>
+              </button>
             </div>
-          ) : (
-            <div className="px-5 py-3 bg-emerald-950/25 border-b border-emerald-500/20 flex items-center gap-2.5 text-xs text-emerald-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>
-                <strong>FastAPI ML Evaluation:</strong> Status{' '}
-                <span className="font-mono">ML_PREDICTED</span> · Model Version{' '}
-                <span className="font-mono">
-                  {evaluatedRows[0]?.prediction.modelVersion ?? 'ML_MODEL'}
-                </span>
-              </span>
-            </div>
-          )}
+          </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -999,6 +993,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                   <th className="py-3 px-4">Row</th>
                   <th className="py-3 px-4">Student ID</th>
                   <th className="py-3 px-4">Name</th>
+                  <th className="py-3 px-4">Section</th>
                   <th className="py-3 px-4 text-right">Sem</th>
                   <th className="py-3 px-4 text-right">SGPA / CGPA</th>
                   <th className="py-3 px-4 text-right">Attendance</th>
@@ -1010,7 +1005,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 text-sm">
-                {evaluatedRows.map((row) => {
+                {filteredEvaluatedRows.map((row) => {
                   const isExpanded = expandedRowNumber === row.rowNumber;
                   return (
                     <React.Fragment
@@ -1025,6 +1020,9 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                         </td>
                         <td className="py-3 px-4 text-slate-100 font-medium">
                           {row.input.studentName}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-xs text-blue-300">
+                          CSE-{row.input.section ?? 'A'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-300">
                           {row.input.currentSemester}
@@ -1078,29 +1076,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                       </tr>
                       {isExpanded && (
                         <tr className="bg-[#080D1A]/70">
-                          <td colSpan={11} className="px-6 py-4 space-y-3">
-                            <div className="flex flex-wrap gap-4 text-xs font-mono text-slate-400 pb-2 border-b border-slate-800/70">
-                              <span>
-                                Status:{' '}
-                                <span className="text-slate-200">
-                                  {row.prediction.predictionStatus ??
-                                    'DEMO_RULE_BASED'}
-                                </span>
-                              </span>
-                              <span>
-                                Model Version:{' '}
-                                <span className="text-slate-200">
-                                  {row.prediction.modelVersion ??
-                                    row.prediction.predictionSource}
-                                </span>
-                              </span>
-                              <span>
-                                Endpoint:{' '}
-                                <span className="text-blue-300">
-                                  {row.prediction.predictionEndpoint ?? '—'}
-                                </span>
-                              </span>
-                            </div>
+                          <td colSpan={12} className="px-6 py-4 space-y-3">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
                               <div className="space-y-1.5">
                                 <div className="font-semibold text-slate-200">

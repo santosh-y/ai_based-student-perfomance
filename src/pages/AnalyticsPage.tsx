@@ -5,19 +5,22 @@ import {
   RiskDistributionChart,
   SemesterWiseAnalysisChart,
 } from '../components/charts/AcademicCharts';
+import { SectionPerformancePanel } from '../components/SectionPerformancePanel';
 import { useAuth } from '../context/AuthContext';
 import { useStudentRecords } from '../hooks/useStudentRecords';
 import {
   computeCohortSummary,
+  computeSectionPerformanceReport,
   computeSemesterBreakdown,
   filterStudentRecords,
-  type RecordOriginFilter,
   type StudentRecordFilters,
 } from '../lib/analyticsHelpers';
-import type {
-  AcademicRiskStatus,
-  NavRouteId,
-  PerformanceCategory,
+import {
+  CSE_SECTIONS,
+  type AcademicRiskStatus,
+  type CseSection,
+  type NavRouteId,
+  type PerformanceCategory,
 } from '../types/academic';
 
 interface AnalyticsPageProps {
@@ -26,10 +29,10 @@ interface AnalyticsPageProps {
 
 const DEFAULT_FILTERS: StudentRecordFilters = {
   searchQuery: '',
+  section: 'ALL',
   semester: 'ALL',
   academicRisk: 'ALL',
   performanceCategory: 'ALL',
-  recordOrigin: 'ALL',
 };
 
 export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
@@ -50,13 +53,17 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
     () => computeSemesterBreakdown(filteredRecords),
     [filteredRecords]
   );
+  const sectionReport = useMemo(
+    () => computeSectionPerformanceReport(filteredRecords),
+    [filteredRecords]
+  );
 
   const hasActiveFilters =
     filters.searchQuery.trim() !== '' ||
+    (filters.section ?? 'ALL') !== 'ALL' ||
     filters.semester !== 'ALL' ||
     filters.academicRisk !== 'ALL' ||
-    filters.performanceCategory !== 'ALL' ||
-    (filters.recordOrigin ?? 'ALL') !== 'ALL';
+    filters.performanceCategory !== 'ALL';
 
   return (
     <div className="space-y-6">
@@ -165,19 +172,22 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
 
           <div className="flex items-center gap-2">
             <select
-              aria-label="Filter by record origin"
-              value={filters.recordOrigin ?? 'ALL'}
+              aria-label="Filter by CSE section"
+              value={filters.section ?? 'ALL'}
               onChange={(e) =>
                 setFilters((f) => ({
                   ...f,
-                  recordOrigin: e.target.value as RecordOriginFilter,
+                  section: e.target.value as 'ALL' | CseSection,
                 }))
               }
               className="flex-1 px-3 py-2 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="ALL">All Sources</option>
-              <option value="REAL_ONLY">Real Records</option>
-              <option value="DEMO_ONLY">Synthetic Demo</option>
+              <option value="ALL">All CSE Sections</option>
+              {CSE_SECTIONS.map((sec) => (
+                <option key={sec} value={sec}>
+                  CSE · Section {sec}
+                </option>
+              ))}
             </select>
 
             {hasActiveFilters && (
@@ -201,6 +211,9 @@ export function AnalyticsPage({ onNavigate }: AnalyticsPageProps) {
         </div>
       ) : (
         <>
+          {/* CSE Section-Wise Overall Performance */}
+          <SectionPerformancePanel report={sectionReport} />
+
           {/* Summary Strip */}
           <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
             {[

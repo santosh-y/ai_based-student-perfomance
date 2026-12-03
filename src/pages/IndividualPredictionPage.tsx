@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -6,30 +6,27 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Info,
-  RefreshCw,
   RotateCcw,
-  Server,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   evaluateStudentViaApi,
-  fetchMlServiceHealth,
-  fetchPredictionConfig,
   isFirstSemester,
   PredictionApiError,
   saveStudentPredictionToFirestore,
   validateStudentFormDraft,
-  type BackendPredictionConfig,
-  type MlServiceHealthStatus,
   type StudentFieldErrors,
   type StudentFormDraft,
 } from '../services/predictionService';
-import type {
-  NavRouteId,
-  PredictionOutput,
-  StudentAcademicInput,
+import {
+  CSE_BRANCH,
+  CSE_SECTIONS,
+  type CseSection,
+  type NavRouteId,
+  type PredictionOutput,
+  type StudentAcademicInput,
 } from '../types/academic';
 
 interface IndividualPredictionPageProps {
@@ -39,6 +36,8 @@ interface IndividualPredictionPageProps {
 const INITIAL_DRAFT: StudentFormDraft = {
   studentId: '',
   studentName: '',
+  branch: CSE_BRANCH,
+  section: 'A',
   currentSemester: 2,
   previousSemesterSgpa: '',
   overallCgpa: '',
@@ -71,35 +70,8 @@ export function IndividualPredictionPage({
   const [savedResult, setSavedResult] = useState<SavedPredictionState | null>(
     null
   );
-  const [engineConfig, setEngineConfig] =
-    useState<BackendPredictionConfig | null>(null);
-  const [mlHealth, setMlHealth] = useState<MlServiceHealthStatus | null>(null);
-  const [checkingMl, setCheckingMl] = useState(false);
-
-  const loadEngineStatus = async () => {
-    setCheckingMl(true);
-    try {
-      const [cfg, health] = await Promise.all([
-        fetchPredictionConfig(),
-        fetchMlServiceHealth(),
-      ]);
-      setEngineConfig(cfg);
-      setMlHealth(health);
-    } catch {
-      // Non-blocking status check
-    } finally {
-      setCheckingMl(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadEngineStatus();
-  }, []);
 
   const semesterIsOne = isFirstSemester(draft.currentSemester);
-  const targetEndpoint = semesterIsOne
-    ? engineConfig?.endpoints.semester1 ?? '/api/v1/predict/semester-1'
-    : engineConfig?.endpoints.semester2to8 ?? '/api/v1/predict/semester-2-8';
 
   const updateField = <K extends keyof StudentFormDraft>(
     key: K,
@@ -188,33 +160,17 @@ export function IndividualPredictionPage({
     }
   };
 
-  const resultStatus =
-    savedResult?.prediction.predictionStatus ??
-    (savedResult?.prediction.predictionSource.startsWith('DEMO')
-      ? 'DEMO_RULE_BASED'
-      : 'ML_PREDICTED');
-  const isDemo = resultStatus === 'DEMO_RULE_BASED';
-  const resultModelVersion =
-    savedResult?.prediction.modelVersion ??
-    savedResult?.prediction.predictionSource ??
-    '—';
-  const resultEndpoint =
-    savedResult?.prediction.predictionEndpoint ??
-    (savedResult?.input.currentSemester === 1
-      ? 'demo://semester-1'
-      : 'demo://semester-2-8');
-
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-semibold text-white">
-            Individual Student Prediction
+            Individual Student Prediction (CSE)
           </h2>
           <p className="text-sm text-slate-400">
-            Enter student academic metrics to compute an evaluation and persist
-            the record in Cloud Firestore.
+            Enter CSE student academic metrics and section (A, B, or C) to
+            compute an evaluation and save the record.
           </p>
         </div>
 
@@ -227,61 +183,6 @@ export function IndividualPredictionPage({
           Back to Dashboard
         </button>
       </div>
-
-      {/* ML Engine & Endpoint Routing Status Bar */}
-      <section className="rounded-xl bg-[#0F172A] border border-slate-800/80 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-6 text-xs">
-          <div className="flex items-center gap-2">
-            <Server className="w-4 h-4 text-blue-400 shrink-0" />
-            <div>
-              <div className="text-slate-400">Prediction Mode</div>
-              <div className="font-mono font-medium text-slate-100">
-                {engineConfig?.externalApiConfigured
-                  ? 'External Python FastAPI ML'
-                  : 'Demo Rule-Based Standby'}
-              </div>
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Service Health</div>
-            <div
-              className={`font-mono font-medium ${
-                mlHealth?.status === 'ML_READY'
-                  ? 'text-emerald-400'
-                  : mlHealth?.status === 'ML_UNAVAILABLE'
-                  ? 'text-rose-400'
-                  : 'text-amber-300'
-              }`}
-            >
-              {mlHealth?.status ?? 'CHECKING'}
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Active Semester Route</div>
-            <div className="font-mono text-blue-300">{targetEndpoint}</div>
-          </div>
-          <div>
-            <div className="text-slate-400">Active Model Version</div>
-            <div className="font-mono text-slate-200">
-              {semesterIsOne
-                ? mlHealth?.models.semester1.modelVersion ??
-                  'DEMO_RULE_BASED_V1'
-                : mlHealth?.models.semester2to8.modelVersion ??
-                  'DEMO_RULE_BASED_V1'}
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          disabled={checkingMl}
-          onClick={() => void loadEngineStatus()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#080D1A] hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 self-start lg:self-auto whitespace-nowrap disabled:opacity-60"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${checkingMl ? 'animate-spin' : ''}`} />
-          <span>{checkingMl ? 'Checking ML...' : 'Refresh ML Status'}</span>
-        </button>
-      </section>
 
       {/* Main 2-Column Layout */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -379,6 +280,53 @@ export function IndividualPredictionPage({
                   <p className="text-xs text-rose-400">
                     {fieldErrors.currentSemester}
                   </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Branch (CSE Only) */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="student-branch"
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Branch
+                </label>
+                <input
+                  id="student-branch"
+                  type="text"
+                  value="CSE (Computer Science & Engineering)"
+                  readOnly
+                  aria-readonly="true"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A]/70 border border-slate-700/80 text-sm text-blue-300 font-medium cursor-not-allowed focus:outline-none"
+                />
+              </div>
+
+              {/* Section (A, B, C only) */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="student-section"
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Section (CSE)
+                </label>
+                <select
+                  id="student-section"
+                  value={draft.section}
+                  onChange={(e) =>
+                    updateField('section', e.target.value as CseSection)
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {CSE_SECTIONS.map((sec) => (
+                    <option key={sec} value={sec}>
+                      Section {sec}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.section && (
+                  <p className="text-xs text-rose-400">{fieldErrors.section}</p>
                 )}
               </div>
             </div>
@@ -621,7 +569,7 @@ export function IndividualPredictionPage({
               Prediction Output &amp; Faculty Advising
             </h3>
             <span className="text-xs text-slate-400 font-mono">
-              {savedResult ? resultModelVersion : 'Awaiting Input'}
+              {savedResult ? `CSE · Section ${savedResult.input.section ?? 'A'}` : 'Awaiting Input'}
             </span>
           </div>
 
@@ -632,66 +580,16 @@ export function IndividualPredictionPage({
               </div>
               <div className="space-y-1.5 max-w-md mx-auto">
                 <h4 className="text-sm font-semibold text-slate-100">
-                  Ready for Student Evaluation
+                  Ready for CSE Student Evaluation
                 </h4>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  Complete the academic parameter form and submit to run the
-                  modular prediction service and store the record in Cloud
-                  Firestore.
+                  Complete the CSE academic parameter form and submit to run
+                  the prediction and save the student record.
                 </p>
-              </div>
-              <div className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-3.5 text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                {engineConfig?.externalApiConfigured
-                  ? 'External Python FastAPI ML service is configured. Failed ML predictions return explicit errors without silent rule-based fallback.'
-                  : 'While the external Python FastAPI ML service URL is not configured, evaluations run in clearly labeled Demo Rule-Based Standby mode (not a trained ML model).'}
               </div>
             </div>
           ) : (
             <div className="space-y-5">
-              {/* Model Version & Prediction Status Summary */}
-              <div className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <div className="text-slate-400">Prediction Status</div>
-                  <div
-                    className={`font-mono font-medium mt-0.5 ${
-                      isDemo ? 'text-amber-300' : 'text-emerald-400'
-                    }`}
-                  >
-                    {resultStatus}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-400">Model Version</div>
-                  <div className="font-mono text-slate-100 mt-0.5 truncate">
-                    {resultModelVersion}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-slate-400">Endpoint Used</div>
-                  <div className="font-mono text-blue-300 mt-0.5 truncate">
-                    {resultEndpoint}
-                  </div>
-                </div>
-              </div>
-
-              {/* Explicit Demo Labeling Banner */}
-              {isDemo && (
-                <div className="rounded-lg bg-amber-950/35 border border-amber-500/30 p-3.5 flex items-start gap-3 text-xs text-amber-200">
-                  <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="space-y-0.5 leading-relaxed">
-                    <div className="font-semibold text-amber-100">
-                      Demo Rule-Based Result · Not a Trained Machine-Learning
-                      Model
-                    </div>
-                    <p className="text-amber-200/85">
-                      Generated by the temporary deterministic rule engine (
-                      <span className="font-mono">{resultModelVersion}</span>)
-                      while the external FastAPI ML microservice URL is unset.
-                    </p>
-                  </div>
-                </div>
-              )}
-
               {/* Saved Student Metadata */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pb-3 border-b border-slate-800/70">
                 <div className="flex flex-wrap items-center gap-2">
@@ -701,6 +599,10 @@ export function IndividualPredictionPage({
                   <span aria-hidden="true">·</span>
                   <span className="font-mono">
                     {savedResult.input.studentId}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-blue-300">
+                    CSE - Sec {savedResult.input.section ?? 'A'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>Semester {savedResult.input.currentSemester}</span>

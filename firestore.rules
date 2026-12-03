@@ -116,7 +116,7 @@ service cloud.firestore {
           'ownerUid', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'recordId', 'studentId', 'studentName', 'currentSemester',
+          'recordId', 'studentId', 'studentName', 'branch', 'section', 'currentSemester',
           'previousSemesterSgpa', 'overallCgpa',
           'attendancePercent', 'internalMarks', 'assignmentMarks', 'previousBacklogs',
           'academicRisk', 'performanceCategory', 'academicScore', 'riskScore',
@@ -127,6 +127,8 @@ service cloud.firestore {
         && isValidId(data.recordId)
         && isValidId(data.studentId) && data.studentId.size() >= 2 && data.studentId.size() <= 40
         && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && (!('branch' in data) || data.branch == 'CSE')
+        && (!('section' in data) || data.section in ['A', 'B', 'C'])
         && data.currentSemester is int && data.currentSemester >= 1 && data.currentSemester <= 8
         && (
           (
@@ -290,7 +292,7 @@ service cloud.firestore {
           (
             existing().ownerUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'studentId', 'studentName', 'currentSemester',
+              'studentId', 'studentName', 'branch', 'section', 'currentSemester',
               'previousSemesterSgpa', 'overallCgpa',
               'attendancePercent', 'internalMarks', 'assignmentMarks', 'previousBacklogs',
               'academicRisk', 'performanceCategory', 'academicScore', 'riskScore',

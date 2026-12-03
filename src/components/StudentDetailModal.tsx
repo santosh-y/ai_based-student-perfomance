@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import type { StudentRecord } from '../types/academic';
 
 interface StudentDetailModalProps {
@@ -12,17 +12,6 @@ export function StudentDetailModal({
 }: StudentDetailModalProps) {
   if (!record) return null;
 
-  const modelVersion = record.modelVersion || record.predictionSource;
-  const predictionStatus =
-    record.predictionStatus ||
-    (record.predictionSource.startsWith('DEMO')
-      ? 'DEMO_RULE_BASED'
-      : 'ML_PREDICTED');
-  const isDemo = predictionStatus === 'DEMO_RULE_BASED';
-  const endpointUsed =
-    record.predictionEndpoint ||
-    (record.currentSemester === 1 ? 'demo://semester-1' : 'demo://semester-2-8');
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs"
@@ -34,8 +23,8 @@ export function StudentDetailModal({
         <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-800/80">
           <div className="space-y-1">
             <div className="text-xs font-mono text-blue-400">
-              {record.studentId} · Semester {record.currentSemester}
-              {record.isDemo ? ' · SYNTHETIC DEMO (isDemo: true)' : ''}
+              {record.studentId} · CSE Section {record.section ?? 'A'} · Semester{' '}
+              {record.currentSemester}
             </div>
             <h3
               id="student-detail-title"
@@ -53,43 +42,6 @@ export function StudentDetailModal({
             <X className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Model Version & Prediction Status */}
-        <div className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div>
-            <div className="text-slate-400">Prediction Status</div>
-            <div
-              className={`font-mono font-medium mt-0.5 ${
-                isDemo ? 'text-amber-300' : 'text-emerald-400'
-              }`}
-            >
-              {predictionStatus}
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Model Version</div>
-            <div className="font-mono text-slate-100 mt-0.5 truncate">
-              {modelVersion}
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Endpoint Route</div>
-            <div className="font-mono text-blue-300 mt-0.5 truncate">
-              {endpointUsed}
-            </div>
-          </div>
-        </div>
-
-        {isDemo && (
-          <div className="rounded-lg bg-amber-950/35 border border-amber-500/30 p-3 flex items-start gap-2.5 text-xs text-amber-200">
-            <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <span>
-              <strong>Demo Rule-Based Evaluation:</strong> Computed via{' '}
-              <span className="font-mono">{modelVersion}</span> while external
-              FastAPI ML service is in standby (not a trained ML model).
-            </span>
-          </div>
-        )}
 
         {/* Academic Input Summary */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">

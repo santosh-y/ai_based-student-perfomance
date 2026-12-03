@@ -25,6 +25,8 @@ export type PredictionStatusCode = 'ML_PREDICTED' | 'DEMO_RULE_BASED';
 export interface StudentEvaluationInput {
   studentId: string;
   studentName: string;
+  branch?: 'CSE';
+  section?: 'A' | 'B' | 'C';
   currentSemester: number;
   previousSemesterSgpa: number | null;
   overallCgpa: number | null;
@@ -259,11 +261,30 @@ export function validateStudentInput(
   const resolvedLimits = resolveValidationLimits(limits);
   const studentId = typeof raw.studentId === 'string' ? raw.studentId.trim() : '';
   const studentName = typeof raw.studentName === 'string' ? raw.studentName.trim() : '';
+  const rawBranch = typeof raw.branch === 'string' ? raw.branch.trim().toUpperCase() : 'CSE';
+  const rawSection = typeof raw.section === 'string' ? raw.section.trim().toUpperCase() : 'A';
   const currentSemester = Number(raw.currentSemester);
   const attendancePercent = Number(raw.attendancePercent);
   const internalMarks = Number(raw.internalMarks);
   const assignmentMarks = Number(raw.assignmentMarks);
   const previousBacklogs = Number(raw.previousBacklogs);
+
+  if (rawBranch !== 'CSE') {
+    return {
+      valid: false,
+      error: 'Only CSE branch is supported.',
+    };
+  }
+
+  if (rawSection !== 'A' && rawSection !== 'B' && rawSection !== 'C') {
+    return {
+      valid: false,
+      error: 'Section must be A, B, or C.',
+    };
+  }
+
+  const branch: 'CSE' = 'CSE';
+  const section: 'A' | 'B' | 'C' = rawSection;
 
   if (!/^[a-zA-Z0-9_-]{2,40}$/.test(studentId)) {
     return {
@@ -329,6 +350,8 @@ export function validateStudentInput(
       data: {
         studentId,
         studentName,
+        branch,
+        section,
         currentSemester: 1,
         previousSemesterSgpa: null,
         overallCgpa: null,
@@ -376,6 +399,8 @@ export function validateStudentInput(
     data: {
       studentId,
       studentName,
+      branch,
+      section,
       currentSemester,
       previousSemesterSgpa,
       overallCgpa,

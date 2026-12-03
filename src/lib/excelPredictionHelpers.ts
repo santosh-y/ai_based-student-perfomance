@@ -1,9 +1,18 @@
 import * as XLSX from 'xlsx';
-import type { PredictionOutput, StudentAcademicInput } from '../types/academic';
+import { computeSectionPerformanceReport } from './analyticsHelpers';
+import {
+  CSE_BRANCH,
+  CSE_SECTIONS,
+  type CseSection,
+  type PredictionOutput,
+  type StudentAcademicInput,
+} from '../types/academic';
 
 export type CanonicalColumnKey =
   | 'studentId'
   | 'studentName'
+  | 'branch'
+  | 'section'
   | 'currentSemester'
   | 'previousSemesterSgpa'
   | 'overallCgpa'
@@ -87,6 +96,8 @@ export interface InvalidParsedExcelRow {
 
 export interface ParsedWorkbookResult {
   sheetName: string;
+  detectedFormat?: string;
+  hasSectionColumn?: boolean;
   headerValid: boolean;
   missingColumns: string[];
   duplicateColumns: string[];
@@ -218,11 +229,82 @@ function buildEmptyReport(): DatasetValidationReport {
   };
 }
 
+const COLUMN_ALIASES: Record<string, CanonicalColumnKey> = {
+  'student id': 'studentId',
+  studentid: 'studentId',
+  id: 'studentId',
+  'roll no': 'studentId',
+  'roll number': 'studentId',
+  usn: 'studentId',
+  'reg no': 'studentId',
+  'student name': 'studentName',
+  studentname: 'studentName',
+  name: 'studentName',
+  'full name': 'studentName',
+  branch: 'branch',
+  department: 'branch',
+  dept: 'branch',
+  section: 'section',
+  sec: 'section',
+  'cse section': 'section',
+  semester: 'currentSemester',
+  sem: 'currentSemester',
+  'current semester': 'currentSemester',
+  currentsemester: 'currentSemester',
+  'previous semester sgpa': 'previousSemesterSgpa',
+  previoussemestersgpa: 'previousSemesterSgpa',
+  'prev sgpa': 'previousSemesterSgpa',
+  'previous sgpa': 'previousSemesterSgpa',
+  sgpa: 'previousSemesterSgpa',
+  'overall cgpa': 'overallCgpa',
+  overallcgpa: 'overallCgpa',
+  cgpa: 'overallCgpa',
+  attendance: 'attendancePercent',
+  'attendance %': 'attendancePercent',
+  'attendance percent': 'attendancePercent',
+  attendancepercent: 'attendancePercent',
+  'internal marks': 'internalMarks',
+  internalmarks: 'internalMarks',
+  internals: 'internalMarks',
+  internal: 'internalMarks',
+  'assignment marks': 'assignmentMarks',
+  assignmentmarks: 'assignmentMarks',
+  assignments: 'assignmentMarks',
+  assignment: 'assignmentMarks',
+  'previous backlogs': 'previousBacklogs',
+  previousbacklogs: 'previousBacklogs',
+  backlogs: 'previousBacklogs',
+  arrears: 'previousBacklogs',
+};
+
+function normalizeHeaderName(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+function normalizeSectionValue(raw: unknown): CseSection | null {
+  if (isNullLikeCell(raw)) return null;
+  let text = String(raw).trim().toUpperCase();
+  if (text.startsWith('SECTION ')) {
+    text = text.slice('SECTION '.length).trim();
+  } else if (text.startsWith('SEC ')) {
+    text = text.slice('SEC '.length).trim();
+  }
+  if (text === 'A' || text === 'B' || text === 'C') {
+    return text;
+  }
+  return null;
+}
+
 export function validateAndParseWorksheetRows(
   matrix: unknown[][],
   sheetName = 'Sheet1',
   headerRowOffset = 0,
-  config?: Partial<ExcelValidationConfig>
+  config?: Partial<ExcelValidationConfig>,
+  defaultSection: CseSection = 'A'
 ): ParsedWorkbookResult {
   const resolvedConfig = resolveValidationConfig(config);
 
@@ -249,23 +331,28 @@ export function validateAndParseWorksheetRows(
   const unexpectedColumns: string[] = [];
 
   headerRow.forEach((cell, colIdx) => {
-    // Match columns using exact names, ignoring ONLY leading/trailing spaces
     const trimmedHeader = String(cell ?? '').trim();
     if (!trimmedHeader) return;
 
-    const matchedSpec = REQUIRED_EXCEL_COLUMNS.find(
+    const exactSpec = REQUIRED_EXCEL_COLUMNS.find(
       (spec) => spec.label === trimmedHeader
     );
+    const normalizedKey =
+      exactSpec?.key ?? COLUMN_ALIASES[normalizeHeaderName(trimmedHeader)];
 
-    if (!matchedSpec) {
+    if (!normalizedKey) {
       unexpectedColumns.push(trimmedHeader);
       return;
     }
 
-    if (columnIndexByKey.has(matchedSpec.key)) {
-      duplicateColumnsSet.add(matchedSpec.label);
+    const displayLabel =
+      REQUIRED_EXCEL_COLUMNS.find((spec) => spec.key === normalizedKey)
+        ?.label ?? trimmedHeader;
+
+    if (columnIndexByKey.has(normalizedKey)) {
+      duplicateColumnsSet.add(displayLabel);
     } else {
-      columnIndexByKey.set(matchedSpec.key, colIdx);
+      columnIndexByKey.set(normalizedKey, colIdx);
     }
   });
 
@@ -336,6 +423,12 @@ export function validateAndParseWorksheetRows(
 
     const rawIdCell = row[columnIndexByKey.get('studentId')!];
     const rawNameCell = row[columnIndexByKey.get('studentName')!];
+    const rawBranchCell = columnIndexByKey.has('branch')
+      ? row[columnIndexByKey.get('branch')!]
+      : undefined;
+    const rawSectionCell = columnIndexByKey.has('section')
+      ? row[columnIndexByKey.get('section')!]
+      : undefined;
     const rawSemCell = row[columnIndexByKey.get('currentSemester')!];
     const rawSgpaCell = row[columnIndexByKey.get('previousSemesterSgpa')!];
     const rawCgpaCell = row[columnIndexByKey.get('overallCgpa')!];
@@ -343,6 +436,43 @@ export function validateAndParseWorksheetRows(
     const rawIntCell = row[columnIndexByKey.get('internalMarks')!];
     const rawAssignCell = row[columnIndexByKey.get('assignmentMarks')!];
     const rawBacklogsCell = row[columnIndexByKey.get('previousBacklogs')!];
+
+    // Optional Branch validation (CSE only)
+    if (rawBranchCell !== undefined && !isNullLikeCell(rawBranchCell)) {
+      const branchText = String(rawBranchCell).trim().toUpperCase();
+      if (branchText !== 'CSE' && branchText !== 'COMPUTER SCIENCE' && branchText !== 'COMPUTER SCIENCE AND ENGINEERING') {
+        addIssue(
+          'INVALID_FORMAT',
+          'Branch',
+          `Branch "${String(rawBranchCell).trim()}" is not supported. Only CSE branch is allowed.`
+        );
+      }
+    }
+
+    // Optional Section validation (A, B, C only; defaults to defaultSection when column omitted)
+    let resolvedSection: CseSection = CSE_SECTIONS.includes(defaultSection)
+      ? defaultSection
+      : 'A';
+    if (columnIndexByKey.has('section')) {
+      if (isNullLikeCell(rawSectionCell)) {
+        addIssue(
+          'MISSING_VALUE',
+          'Section',
+          'Section is missing (must be A, B, or C).'
+        );
+      } else {
+        const parsedSection = normalizeSectionValue(rawSectionCell);
+        if (!parsedSection) {
+          addIssue(
+            'INVALID_FORMAT',
+            'Section',
+            `Invalid Section "${String(rawSectionCell).trim()}". Only A, B, or C sections are allowed.`
+          );
+        } else {
+          resolvedSection = parsedSection;
+        }
+      }
+    }
 
     // 1. Student ID (required, unique, valid format)
     const studentId = isNullLikeCell(rawIdCell) ? '' : String(rawIdCell).trim();
@@ -686,6 +816,8 @@ export function validateAndParseWorksheetRows(
         input: {
           studentId,
           studentName,
+          branch: CSE_BRANCH,
+          section: resolvedSection,
           currentSemester: semester,
           previousSemesterSgpa: semester === 1 ? null : sgpa,
           overallCgpa: semester === 1 ? null : cgpa,
@@ -716,6 +848,7 @@ export function validateAndParseWorksheetRows(
 
   return {
     sheetName,
+    hasSectionColumn: columnIndexByKey.has('section'),
     headerValid: true,
     missingColumns: [],
     duplicateColumns: [],
@@ -745,7 +878,8 @@ export function validateAndParseWorksheetRows(
 
 export function parseExcelArrayBuffer(
   buffer: ArrayBuffer,
-  config?: Partial<ExcelValidationConfig>
+  config?: Partial<ExcelValidationConfig>,
+  defaultSection: CseSection = 'A'
 ): ParsedWorkbookResult {
   const workbook = XLSX.read(buffer, { type: 'array' });
   const firstSheetName = workbook.SheetNames[0];
@@ -780,8 +914,101 @@ export function parseExcelArrayBuffer(
     matrix,
     firstSheetName,
     startRowOffset,
-    config
+    config,
+    defaultSection
   );
+}
+
+function buildMatrixFromJsonObjects(rows: Record<string, unknown>[]): unknown[][] {
+  if (rows.length === 0) return [];
+  const headerSet = new Set<string>();
+  for (const row of rows) {
+    if (row && typeof row === 'object' && !Array.isArray(row)) {
+      for (const key of Object.keys(row)) {
+        headerSet.add(key);
+      }
+    }
+  }
+  const headers = Array.from(headerSet);
+  const matrix: unknown[][] = [headers];
+  for (const row of rows) {
+    matrix.push(headers.map((h) => (row && typeof row === 'object' ? row[h] ?? '' : '')));
+  }
+  return matrix;
+}
+
+/**
+ * Parses any tabular or spreadsheet file format (.xlsx, .xls, .xlsm, .xlsb,
+ * .ods, .csv, .tsv, .txt, .json) into a validated ParsedWorkbookResult.
+ */
+export function parseSpreadsheetFileBuffer(
+  buffer: ArrayBuffer,
+  fileName: string,
+  config?: Partial<ExcelValidationConfig>,
+  defaultSection: CseSection = 'A'
+): ParsedWorkbookResult {
+  const lower = fileName.toLowerCase();
+  const extMatch = lower.match(/\.([a-z0-9]+)$/);
+  const ext = extMatch ? extMatch[1] : 'xlsx';
+
+  if (ext === 'json') {
+    const text = new TextDecoder('utf-8').decode(buffer).trim();
+    const parsedJson = JSON.parse(text) as unknown;
+    let matrix: unknown[][] = [];
+    if (Array.isArray(parsedJson)) {
+      if (parsedJson.length > 0 && Array.isArray(parsedJson[0])) {
+        matrix = parsedJson as unknown[][];
+      } else {
+        matrix = buildMatrixFromJsonObjects(
+          parsedJson as Record<string, unknown>[]
+        );
+      }
+    } else if (parsedJson && typeof parsedJson === 'object') {
+      const obj = parsedJson as Record<string, unknown>;
+      const list = Array.isArray(obj.students)
+        ? obj.students
+        : Array.isArray(obj.data)
+        ? obj.data
+        : Array.isArray(obj.rows)
+        ? obj.rows
+        : [];
+      matrix = buildMatrixFromJsonObjects(list as Record<string, unknown>[]);
+    }
+
+    const res = validateAndParseWorksheetRows(
+      matrix,
+      'JSON Data',
+      0,
+      config,
+      defaultSection
+    );
+    return { ...res, detectedFormat: 'JSON' };
+  }
+
+  if (ext === 'csv' || ext === 'tsv' || ext === 'txt') {
+    const text = new TextDecoder('utf-8').decode(buffer);
+    const workbook = XLSX.read(text, { type: 'string' });
+    const firstSheetName = workbook.SheetNames[0] || ext.toUpperCase();
+    const sheet = workbook.Sheets[firstSheetName];
+    const matrix = sheet
+      ? XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+          header: 1,
+          defval: '',
+          blankrows: true,
+        })
+      : [];
+    const res = validateAndParseWorksheetRows(
+      matrix,
+      firstSheetName,
+      0,
+      config,
+      defaultSection
+    );
+    return { ...res, detectedFormat: ext.toUpperCase() };
+  }
+
+  const res = parseExcelArrayBuffer(buffer, config, defaultSection);
+  return { ...res, detectedFormat: ext.toUpperCase() };
 }
 
 export function downloadExcelTemplate(): void {
@@ -789,6 +1016,8 @@ export function downloadExcelTemplate(): void {
     {
       'Student ID': 'CS2026-101',
       'Student Name': 'Sample Sem1 Student',
+      Branch: 'CSE',
+      Section: 'A',
       Semester: 1,
       'Previous Semester SGPA': '',
       'Overall CGPA': '',
@@ -800,6 +1029,8 @@ export function downloadExcelTemplate(): void {
     {
       'Student ID': 'CS2026-204',
       'Student Name': 'Sample Sem4 Student',
+      Branch: 'CSE',
+      Section: 'B',
       Semester: 4,
       'Previous Semester SGPA': 7.6,
       'Overall CGPA': 7.45,
@@ -899,6 +1130,8 @@ export function downloadPredictionResultsExcel(
     'Excel Row': row.rowNumber,
     'Student ID': sanitizeSpreadsheetCell(row.input.studentId),
     'Student Name': sanitizeSpreadsheetCell(row.input.studentName),
+    Branch: sanitizeSpreadsheetCell(row.input.branch ?? CSE_BRANCH),
+    Section: sanitizeSpreadsheetCell(row.input.section ?? 'A'),
     Semester: row.input.currentSemester,
     'Previous Semester SGPA':
       row.input.currentSemester === 1
@@ -922,24 +1155,47 @@ export function downloadPredictionResultsExcel(
     'Faculty Recommendations': sanitizeSpreadsheetCell(
       row.prediction.facultyRecommendations.join(' | ')
     ),
-    'Prediction Source': sanitizeSpreadsheetCell(
-      row.prediction.predictionSource
-    ),
-    'Model Version': sanitizeSpreadsheetCell(
-      row.prediction.modelVersion ?? row.prediction.predictionSource
-    ),
-    'Prediction Status': sanitizeSpreadsheetCell(
-      row.prediction.predictionStatus ??
-        (row.prediction.predictionSource.startsWith('DEMO')
-          ? 'DEMO_RULE_BASED'
-          : 'ML_PREDICTED')
-    ),
-    Endpoint: sanitizeSpreadsheetCell(row.prediction.predictionEndpoint ?? ''),
     'Firestore Record ID': sanitizeSpreadsheetCell(row.recordId ?? ''),
   }));
 
   const resultsSheet = XLSX.utils.json_to_sheet(resultSheetData);
   XLSX.utils.book_append_sheet(workbook, resultsSheet, 'Prediction Results');
+
+  const sectionReport = computeSectionPerformanceReport(
+    evaluatedRows.map((r) => ({
+      studentId: r.input.studentId,
+      studentName: r.input.studentName,
+      section: r.input.section ?? 'A',
+      currentSemester: r.input.currentSemester,
+      attendancePercent: r.input.attendancePercent,
+      academicScore: r.prediction.academicScore,
+      riskScore: r.prediction.riskScore,
+      academicRisk: r.prediction.academicRisk,
+      performanceCategory: r.prediction.performanceCategory,
+    }))
+  );
+
+  const sectionSheetData = sectionReport.sections.map((sec) => ({
+    'CSE Section': `Section ${sec.section}`,
+    'Total Students': sec.totalStudents,
+    'Overall Performance': sec.overallPerformance ?? 'N/A',
+    'Mean Academic Score': sec.avgAcademicScore ?? 'N/A',
+    'Mean Attendance (%)': sec.avgAttendance ?? 'N/A',
+    'At Risk': sec.atRiskCount,
+    'Not At Risk': sec.notAtRiskCount,
+    'Best Performer': sec.bestPerformer
+      ? sanitizeSpreadsheetCell(
+          `${sec.bestPerformer.studentName} (${sec.bestPerformer.studentId}) - ${sec.bestPerformer.academicScore}/100`
+        )
+      : 'N/A',
+    'Worst Performer': sec.worstPerformer
+      ? sanitizeSpreadsheetCell(
+          `${sec.worstPerformer.studentName} (${sec.worstPerformer.studentId}) - ${sec.worstPerformer.academicScore}/100`
+        )
+      : 'N/A',
+  }));
+  const sectionSheet = XLSX.utils.json_to_sheet(sectionSheetData);
+  XLSX.utils.book_append_sheet(workbook, sectionSheet, 'Section Summary');
 
   if (invalidRows.length > 0) {
     const errorSheetData = invalidRows.map((errRow) => ({
