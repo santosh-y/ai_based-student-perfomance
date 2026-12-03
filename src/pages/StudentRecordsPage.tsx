@@ -89,12 +89,10 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
           branch: r.branch ?? CSE_BRANCH,
           section: r.section ?? 'A',
           currentSemester: r.currentSemester,
-          previousSemesterSgpa: r.previousSemesterSgpa,
           overallCgpa: r.overallCgpa,
           attendancePercent: r.attendancePercent,
           internalMarks: r.internalMarks,
           assignmentMarks: r.assignmentMarks,
-          previousBacklogs: r.previousBacklogs,
         },
         prediction: {
           academicRisk: r.academicRisk,
@@ -342,7 +340,7 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
                   <th className="py-3 px-4">Name</th>
                   <th className="py-3 px-4">Section</th>
                   <th className="py-3 px-4 text-right">Sem</th>
-                  <th className="py-3 px-4 text-right">SGPA / CGPA</th>
+                  <th className="py-3 px-4 text-right">Overall CGPA</th>
                   <th className="py-3 px-4 text-right">Attendance</th>
                   <th className="py-3 px-4 text-right">Internal</th>
                   <th className="py-3 px-4 text-right">Score</th>
@@ -376,9 +374,7 @@ export function StudentRecordsPage({ onNavigate }: StudentRecordsPageProps) {
                       <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-slate-300">
                         {record.currentSemester === 1
                           ? 'N/A (Sem 1)'
-                          : `${record.previousSemesterSgpa ?? '—'} / ${
-                              record.overallCgpa ?? '—'
-                            }`}
+                          : record.overallCgpa ?? '—'}
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-300">
                         {record.attendancePercent}%

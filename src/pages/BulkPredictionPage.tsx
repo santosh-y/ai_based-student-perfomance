@@ -621,19 +621,15 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
             </p>
             <p>
               <strong className="text-slate-200">Semester 1 Rule:</strong>{' '}
-              <span className="font-mono text-slate-300">
-                Previous Semester SGPA
-              </span>{' '}
-              and <span className="font-mono text-slate-300">Overall CGPA</span>{' '}
-              are preserved as{' '}
+              <span className="font-mono text-slate-300">Overall CGPA</span>{' '}
+              is preserved as{' '}
               <span className="font-mono text-blue-300">null</span> (never zero)
-              throughout preprocessing and ML payloads.
+              throughout preprocessing and prediction.
             </p>
             <p>
               <strong className="text-slate-200">Semesters 2–8 Rule:</strong>{' '}
-              Both SGPA and CGPA are mandatory (0–10). Attendance must be 0–100,
-              Previous Backlogs a non-negative integer (0–50), and Internal /
-              Assignment marks within their configured maximums.
+              Overall CGPA is mandatory (0–10). Attendance must be 0–100, and
+              Internal / Assignment marks within their configured maximums.
             </p>
             <p>
               <strong className="text-slate-200">No Partial Bypass:</strong>{' '}
@@ -799,10 +795,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                   {parsedWorkbook.validationReport.sem1NullGpaPreservedCount}
                 </span>{' '}
                 valid Semester 1 record(s) carry{' '}
-                <span className="font-mono">
-                  Previous Semester SGPA = null
-                </span>{' '}
-                and <span className="font-mono">Overall CGPA = null</span> (never
+                <span className="font-mono">Overall CGPA = null</span> (never
                 converted to zero) throughout preprocessing and prediction
                 routing.
               </span>
@@ -997,7 +990,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                   <th className="py-3 px-4">Name</th>
                   <th className="py-3 px-4">Section</th>
                   <th className="py-3 px-4 text-right">Sem</th>
-                  <th className="py-3 px-4 text-right">SGPA / CGPA</th>
+                  <th className="py-3 px-4 text-right">Overall CGPA</th>
                   <th className="py-3 px-4 text-right">Attendance</th>
                   <th className="py-3 px-4 text-right">Academic</th>
                   <th className="py-3 px-4 text-right">Risk</th>
@@ -1032,7 +1025,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                         <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-slate-300">
                           {row.input.currentSemester === 1
                             ? 'null (Sem 1)'
-                            : `${row.input.previousSemesterSgpa} / ${row.input.overallCgpa}`}
+                            : row.input.overallCgpa ?? '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-300">
                           {row.input.attendancePercent}%

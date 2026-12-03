@@ -44,15 +44,7 @@ export function StudentDetailModal({
         </div>
 
         {/* Academic Input Summary */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-          <div className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-3 space-y-1">
-            <div className="text-slate-400">Previous SGPA</div>
-            <div className="font-mono tabular-nums text-sm text-slate-100">
-              {record.currentSemester === 1
-                ? 'N/A (Sem 1)'
-                : record.previousSemesterSgpa ?? '—'}
-            </div>
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-3 space-y-1">
             <div className="text-slate-400">Overall CGPA</div>
             <div className="font-mono tabular-nums text-sm text-slate-100">
@@ -77,12 +69,6 @@ export function StudentDetailModal({
             <div className="text-slate-400">Assignment Marks</div>
             <div className="font-mono tabular-nums text-sm text-slate-100">
               {record.assignmentMarks} / 10
-            </div>
-          </div>
-          <div className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-3 space-y-1">
-            <div className="text-slate-400">Previous Backlogs</div>
-            <div className="font-mono tabular-nums text-sm text-slate-100">
-              {record.previousBacklogs}
             </div>
           </div>
         </div>

@@ -28,12 +28,10 @@ export interface StudentEvaluationInput {
   branch?: 'CSE';
   section?: 'A' | 'B' | 'C';
   currentSemester: number;
-  previousSemesterSgpa: number | null;
   overallCgpa: number | null;
   attendancePercent: number;
   internalMarks: number;
   assignmentMarks: number;
-  previousBacklogs: number;
 }
 
 export interface StudentEvaluationResult {
@@ -267,7 +265,6 @@ export function validateStudentInput(
   const attendancePercent = Number(raw.attendancePercent);
   const internalMarks = Number(raw.internalMarks);
   const assignmentMarks = Number(raw.assignmentMarks);
-  const previousBacklogs = Number(raw.previousBacklogs);
 
   if (rawBranch !== 'CSE') {
     return {
@@ -337,13 +334,6 @@ export function validateStudentInput(
     };
   }
 
-  if (!Number.isInteger(previousBacklogs) || previousBacklogs < 0 || previousBacklogs > 50) {
-    return {
-      valid: false,
-      error: 'Previous Backlogs must be a whole number between 0 and 50.',
-    };
-  }
-
   if (currentSemester === 1) {
     return {
       valid: true,
@@ -353,32 +343,15 @@ export function validateStudentInput(
         branch,
         section,
         currentSemester: 1,
-        previousSemesterSgpa: null,
         overallCgpa: null,
         attendancePercent,
         internalMarks,
         assignmentMarks,
-        previousBacklogs,
       },
     };
   }
 
-  const previousSemesterSgpa = Number(raw.previousSemesterSgpa);
   const overallCgpa = Number(raw.overallCgpa);
-
-  if (
-    raw.previousSemesterSgpa === null ||
-    raw.previousSemesterSgpa === undefined ||
-    raw.previousSemesterSgpa === '' ||
-    !Number.isFinite(previousSemesterSgpa) ||
-    previousSemesterSgpa < 0 ||
-    previousSemesterSgpa > 10
-  ) {
-    return {
-      valid: false,
-      error: 'Previous Semester SGPA must be between 0 and 10 for Semesters 2–8.',
-    };
-  }
 
   if (
     raw.overallCgpa === null ||
@@ -402,12 +375,10 @@ export function validateStudentInput(
       branch,
       section,
       currentSemester,
-      previousSemesterSgpa,
       overallCgpa,
       attendancePercent,
       internalMarks,
       assignmentMarks,
-      previousBacklogs,
     },
   };
 }
@@ -432,30 +403,15 @@ export function runDemoRuleBasedPrediction(
     weightedBase =
       attendanceNorm * 0.3 + internalNorm * 0.5 + assignmentNorm * 0.2;
     reasons.push(
-      'Semester 1 profile: Previous SGPA and Overall CGPA are excluded rather than treated as zero.'
+      'Semester 1 profile: Overall CGPA is excluded rather than treated as zero.'
     );
   } else {
-    const sgpaNorm = clamp(((input.previousSemesterSgpa ?? 0) / 10) * 100, 0, 100);
     const cgpaNorm = clamp(((input.overallCgpa ?? 0) / 10) * 100, 0, 100);
     weightedBase =
-      sgpaNorm * 0.25 +
-      cgpaNorm * 0.2 +
-      attendanceNorm * 0.2 +
+      cgpaNorm * 0.4 +
+      attendanceNorm * 0.25 +
       internalNorm * 0.25 +
       assignmentNorm * 0.1;
-
-    if ((input.previousSemesterSgpa ?? 0) < 5.5) {
-      reasons.push(
-        `Previous Semester SGPA (${input.previousSemesterSgpa}) indicates recent academic difficulty.`
-      );
-      recommendations.push(
-        'Review course load and schedule mid-semester academic progress check-ins.'
-      );
-    } else if ((input.previousSemesterSgpa ?? 0) >= 8.0) {
-      reasons.push(
-        `Strong Previous Semester SGPA (${input.previousSemesterSgpa}/10) supports positive trajectory.`
-      );
-    }
 
     if ((input.overallCgpa ?? 0) < 5.5) {
       reasons.push(
@@ -464,13 +420,14 @@ export function runDemoRuleBasedPrediction(
       recommendations.push(
         'Develop a semester-long GPA recovery plan with target scores per course.'
       );
+    } else if ((input.overallCgpa ?? 0) >= 8.0) {
+      reasons.push(
+        `Strong Overall CGPA (${input.overallCgpa}/10) supports positive academic trajectory.`
+      );
     }
   }
 
-  const backlogPenalty = Math.min(30, input.previousBacklogs * 7.5);
-  const academicScore = roundOneDecimal(
-    clamp(weightedBase - backlogPenalty, 0, 100)
-  );
+  const academicScore = roundOneDecimal(clamp(weightedBase, 0, 100));
 
   let riskBoost = 0;
   if (input.attendancePercent < 75) {
@@ -511,18 +468,6 @@ export function runDemoRuleBasedPrediction(
     );
   }
 
-  if (input.previousBacklogs > 0) {
-    riskBoost += Math.min(24, input.previousBacklogs * 8);
-    reasons.push(
-      `Student carries ${input.previousBacklogs} previous backlog${
-        input.previousBacklogs === 1 ? '' : 's'
-      }, adding exam clearance load.`
-    );
-    recommendations.push(
-      'Prioritize backlog clearance timetable alongside current semester coursework.'
-    );
-  }
-
   const riskScore = roundOneDecimal(
     clamp(100 - academicScore + riskBoost * 0.45, 0, 100)
   );
@@ -531,7 +476,6 @@ export function runDemoRuleBasedPrediction(
     riskScore >= 45 ||
     input.attendancePercent < 75 ||
     input.internalMarks < 20 ||
-    input.previousBacklogs >= 2 ||
     (input.currentSemester >= 2 && (input.overallCgpa ?? 10) < 5.5);
 
   const academicRisk = isAtRisk ? 'At Risk' : 'Not At Risk';

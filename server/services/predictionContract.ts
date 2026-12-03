@@ -28,19 +28,16 @@ export interface FastApiSemester1Request {
   attendance_percent: number;
   internal_marks: number;
   assignment_marks: number;
-  previous_backlogs: number;
 }
 
 export interface FastApiSemester2To8Request {
   student_id: string;
   student_name: string;
   current_semester: number;
-  previous_semester_sgpa: number;
   overall_cgpa: number;
   attendance_percent: number;
   internal_marks: number;
   assignment_marks: number;
-  previous_backlogs: number;
 }
 
 export interface FastApiPredictionResponse {
@@ -150,7 +147,6 @@ export function toFastApiSemester1Payload(
     attendance_percent: input.attendancePercent,
     internal_marks: input.internalMarks,
     assignment_marks: input.assignmentMarks,
-    previous_backlogs: input.previousBacklogs,
   };
 }
 
@@ -160,23 +156,20 @@ export function toFastApiSemester2To8Payload(
   if (
     input.currentSemester < 2 ||
     input.currentSemester > 8 ||
-    input.previousSemesterSgpa === null ||
     input.overallCgpa === null
   ) {
     throw new Error(
-      'Semester 2-8 payload builder requires semester 2-8 and valid SGPA/CGPA.'
+      'Semester 2-8 payload builder requires semester 2-8 and valid CGPA.'
     );
   }
   return {
     student_id: input.studentId,
     student_name: input.studentName,
     current_semester: input.currentSemester,
-    previous_semester_sgpa: input.previousSemesterSgpa,
     overall_cgpa: input.overallCgpa,
     attendance_percent: input.attendancePercent,
     internal_marks: input.internalMarks,
     assignment_marks: input.assignmentMarks,
-    previous_backlogs: input.previousBacklogs,
   };
 }
 

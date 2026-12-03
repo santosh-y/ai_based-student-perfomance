@@ -14,12 +14,10 @@ export type CanonicalColumnKey =
   | 'branch'
   | 'section'
   | 'currentSemester'
-  | 'previousSemesterSgpa'
   | 'overallCgpa'
   | 'attendancePercent'
   | 'internalMarks'
-  | 'assignmentMarks'
-  | 'previousBacklogs';
+  | 'assignmentMarks';
 
 export interface RequiredColumnSpec {
   key: CanonicalColumnKey;
@@ -30,12 +28,10 @@ export const REQUIRED_EXCEL_COLUMNS: RequiredColumnSpec[] = [
   { key: 'studentId', label: 'Student ID' },
   { key: 'studentName', label: 'Student Name' },
   { key: 'currentSemester', label: 'Semester' },
-  { key: 'previousSemesterSgpa', label: 'Previous Semester SGPA' },
   { key: 'overallCgpa', label: 'Overall CGPA' },
   { key: 'attendancePercent', label: 'Attendance' },
   { key: 'internalMarks', label: 'Internal Marks' },
   { key: 'assignmentMarks', label: 'Assignment Marks' },
-  { key: 'previousBacklogs', label: 'Previous Backlogs' },
 ];
 
 export interface ExcelValidationConfig {
@@ -251,11 +247,6 @@ const COLUMN_ALIASES: Record<string, CanonicalColumnKey> = {
   sem: 'currentSemester',
   'current semester': 'currentSemester',
   currentsemester: 'currentSemester',
-  'previous semester sgpa': 'previousSemesterSgpa',
-  previoussemestersgpa: 'previousSemesterSgpa',
-  'prev sgpa': 'previousSemesterSgpa',
-  'previous sgpa': 'previousSemesterSgpa',
-  sgpa: 'previousSemesterSgpa',
   'overall cgpa': 'overallCgpa',
   overallcgpa: 'overallCgpa',
   cgpa: 'overallCgpa',
@@ -271,10 +262,6 @@ const COLUMN_ALIASES: Record<string, CanonicalColumnKey> = {
   assignmentmarks: 'assignmentMarks',
   assignments: 'assignmentMarks',
   assignment: 'assignmentMarks',
-  'previous backlogs': 'previousBacklogs',
-  previousbacklogs: 'previousBacklogs',
-  backlogs: 'previousBacklogs',
-  arrears: 'previousBacklogs',
 };
 
 function normalizeHeaderName(raw: unknown): string {
@@ -430,12 +417,10 @@ export function validateAndParseWorksheetRows(
       ? row[columnIndexByKey.get('section')!]
       : undefined;
     const rawSemCell = row[columnIndexByKey.get('currentSemester')!];
-    const rawSgpaCell = row[columnIndexByKey.get('previousSemesterSgpa')!];
     const rawCgpaCell = row[columnIndexByKey.get('overallCgpa')!];
     const rawAttCell = row[columnIndexByKey.get('attendancePercent')!];
     const rawIntCell = row[columnIndexByKey.get('internalMarks')!];
     const rawAssignCell = row[columnIndexByKey.get('assignmentMarks')!];
-    const rawBacklogsCell = row[columnIndexByKey.get('previousBacklogs')!];
 
     // Optional Branch validation (CSE only)
     if (rawBranchCell !== undefined && !isNullLikeCell(rawBranchCell)) {
@@ -542,30 +527,11 @@ export function validateAndParseWorksheetRows(
       semester = semParsed.value;
     }
 
-    // 4 & 5. Previous Semester SGPA & Overall CGPA
-    let sgpa: number | null = null;
+    // 4. Overall CGPA
     let cgpa: number | null = null;
 
     if (semester === 1) {
-      // Semester 1 rule: Previous Semester SGPA and Overall CGPA must be stored as null, never zero.
-      const sgpaParsed = parseStrictNumber(rawSgpaCell);
-      if (sgpaParsed.kind === 'invalid') {
-        addIssue(
-          'INVALID_FORMAT',
-          'Previous Semester SGPA',
-          'Semester 1 Previous Semester SGPA must be blank/null/NaN (invalid text found).'
-        );
-      } else if (
-        sgpaParsed.kind === 'number' &&
-        (sgpaParsed.value < 0 || sgpaParsed.value > 10)
-      ) {
-        addIssue(
-          'OUT_OF_RANGE',
-          'Previous Semester SGPA',
-          'Previous Semester SGPA is out of range (0–10) and must be blank/null for Semester 1.'
-        );
-      }
-
+      // Semester 1 rule: Overall CGPA must be stored as null, never zero.
       const cgpaParsed = parseStrictNumber(rawCgpaCell);
       if (cgpaParsed.kind === 'invalid') {
         addIssue(
@@ -584,33 +550,9 @@ export function validateAndParseWorksheetRows(
         );
       }
 
-      sgpa = null;
       cgpa = null;
     } else if (semester !== null) {
-      // Semesters 2-8: SGPA and CGPA are mandatory and must be between 0 and 10
-      const sgpaParsed = parseStrictNumber(rawSgpaCell);
-      if (sgpaParsed.kind === 'empty') {
-        addIssue(
-          'MISSING_VALUE',
-          'Previous Semester SGPA',
-          `Previous Semester SGPA is required for Semester ${semester}.`
-        );
-      } else if (sgpaParsed.kind === 'invalid') {
-        addIssue(
-          'INVALID_FORMAT',
-          'Previous Semester SGPA',
-          'Previous Semester SGPA must be a valid number between 0 and 10.'
-        );
-      } else if (sgpaParsed.value < 0 || sgpaParsed.value > 10) {
-        addIssue(
-          'OUT_OF_RANGE',
-          'Previous Semester SGPA',
-          'Previous Semester SGPA must be between 0 and 10.'
-        );
-      } else {
-        sgpa = sgpaParsed.value;
-      }
-
+      // Semesters 2-8: CGPA is mandatory and must be between 0 and 10
       const cgpaParsed = parseStrictNumber(rawCgpaCell);
       if (cgpaParsed.kind === 'empty') {
         addIssue(
@@ -634,25 +576,7 @@ export function validateAndParseWorksheetRows(
         cgpa = cgpaParsed.value;
       }
     } else {
-      // Semester itself is missing/invalid; still validate GPA cells if provided as out-of-range/invalid
-      const sgpaParsed = parseStrictNumber(rawSgpaCell);
-      if (sgpaParsed.kind === 'invalid') {
-        addIssue(
-          'INVALID_FORMAT',
-          'Previous Semester SGPA',
-          'Previous Semester SGPA must be a valid number between 0 and 10.'
-        );
-      } else if (
-        sgpaParsed.kind === 'number' &&
-        (sgpaParsed.value < 0 || sgpaParsed.value > 10)
-      ) {
-        addIssue(
-          'OUT_OF_RANGE',
-          'Previous Semester SGPA',
-          'Previous Semester SGPA must be between 0 and 10.'
-        );
-      }
-
+      // Semester itself is missing/invalid; still validate CGPA cell if provided as out-of-range/invalid
       const cgpaParsed = parseStrictNumber(rawCgpaCell);
       if (cgpaParsed.kind === 'invalid') {
         addIssue(
@@ -745,34 +669,6 @@ export function validateAndParseWorksheetRows(
       assignmentMarks = assignParsed.value;
     }
 
-    // 9. Previous Backlogs (non-negative integer 0..50)
-    const backlogsParsed = parseStrictNumber(rawBacklogsCell);
-    let previousBacklogs: number | null = null;
-    if (backlogsParsed.kind === 'empty') {
-      addIssue(
-        'MISSING_VALUE',
-        'Previous Backlogs',
-        'Previous Backlogs is missing.'
-      );
-    } else if (
-      backlogsParsed.kind === 'invalid' ||
-      !Number.isInteger(backlogsParsed.value)
-    ) {
-      addIssue(
-        'INVALID_FORMAT',
-        'Previous Backlogs',
-        'Previous Backlogs must be a non-negative integer.'
-      );
-    } else if (backlogsParsed.value < 0 || backlogsParsed.value > 50) {
-      addIssue(
-        'OUT_OF_RANGE',
-        'Previous Backlogs',
-        'Previous Backlogs must be a non-negative integer between 0 and 50.'
-      );
-    } else {
-      previousBacklogs = backlogsParsed.value;
-    }
-
     if (rowIssues.length > 0) {
       let rowHasMissing = false;
       let rowHasOutOfRange = false;
@@ -805,8 +701,7 @@ export function validateAndParseWorksheetRows(
       semester !== null &&
       attendancePercent !== null &&
       internalMarks !== null &&
-      assignmentMarks !== null &&
-      previousBacklogs !== null
+      assignmentMarks !== null
     ) {
       if (semester === 1) {
         sem1NullGpaPreservedCount += 1;
@@ -819,12 +714,10 @@ export function validateAndParseWorksheetRows(
           branch: CSE_BRANCH,
           section: resolvedSection,
           currentSemester: semester,
-          previousSemesterSgpa: semester === 1 ? null : sgpa,
           overallCgpa: semester === 1 ? null : cgpa,
           attendancePercent,
           internalMarks,
           assignmentMarks,
-          previousBacklogs,
         },
       });
     }
@@ -1019,12 +912,10 @@ export function downloadExcelTemplate(): void {
       Branch: 'CSE',
       Section: 'A',
       Semester: 1,
-      'Previous Semester SGPA': '',
       'Overall CGPA': '',
       Attendance: 88,
       'Internal Marks': 41,
       'Assignment Marks': 8.5,
-      'Previous Backlogs': 0,
     },
     {
       'Student ID': 'CS2026-204',
@@ -1032,12 +923,10 @@ export function downloadExcelTemplate(): void {
       Branch: 'CSE',
       Section: 'B',
       Semester: 4,
-      'Previous Semester SGPA': 7.6,
       'Overall CGPA': 7.45,
       Attendance: 79,
       'Internal Marks': 34,
       'Assignment Marks': 7.5,
-      'Previous Backlogs': 1,
     },
   ];
 
@@ -1133,10 +1022,6 @@ export function downloadPredictionResultsExcel(
     Branch: sanitizeSpreadsheetCell(row.input.branch ?? CSE_BRANCH),
     Section: sanitizeSpreadsheetCell(row.input.section ?? 'A'),
     Semester: row.input.currentSemester,
-    'Previous Semester SGPA':
-      row.input.currentSemester === 1
-        ? 'null (Sem 1)'
-        : row.input.previousSemesterSgpa ?? '',
     'Overall CGPA':
       row.input.currentSemester === 1
         ? 'null (Sem 1)'
@@ -1144,7 +1029,6 @@ export function downloadPredictionResultsExcel(
     'Attendance (%)': row.input.attendancePercent,
     'Internal Marks (0-50)': row.input.internalMarks,
     'Assignment Marks (0-10)': row.input.assignmentMarks,
-    'Previous Backlogs': row.input.previousBacklogs,
     'Academic Risk': sanitizeSpreadsheetCell(row.prediction.academicRisk),
     'Performance Category': sanitizeSpreadsheetCell(
       row.prediction.performanceCategory

@@ -127,12 +127,10 @@ export interface StudentFormDraft {
   branch: CseBranch;
   section: CseSection;
   currentSemester: number;
-  previousSemesterSgpa: string;
   overallCgpa: string;
   attendancePercent: string;
   internalMarks: string;
   assignmentMarks: string;
-  previousBacklogs: string;
 }
 
 export type StudentFieldErrors = Partial<Record<keyof StudentFormDraft, string>>;
@@ -152,7 +150,6 @@ export function normalizeStudentInput(
   if (isFirstSemester(input.currentSemester)) {
     return {
       ...input,
-      previousSemesterSgpa: null,
       overallCgpa: null,
     };
   }
@@ -188,26 +185,11 @@ export function validateStudentFormDraft(draft: StudentFormDraft): {
     errors.currentSemester = 'Select a semester between 1 and 8.';
   }
 
-  let sgpaValue: number | null = null;
   let cgpaValue: number | null = null;
 
   if (!isFirstSemester(semester)) {
-    const rawSgpa = draft.previousSemesterSgpa.trim();
     const rawCgpa = draft.overallCgpa.trim();
-    const parsedSgpa = Number(rawSgpa);
     const parsedCgpa = Number(rawCgpa);
-
-    if (
-      rawSgpa === '' ||
-      !Number.isFinite(parsedSgpa) ||
-      parsedSgpa < 0 ||
-      parsedSgpa > 10
-    ) {
-      errors.previousSemesterSgpa =
-        'Previous Semester SGPA must be between 0 and 10.';
-    } else {
-      sgpaValue = parsedSgpa;
-    }
 
     if (
       rawCgpa === '' ||
@@ -254,18 +236,6 @@ export function validateStudentFormDraft(draft: StudentFormDraft): {
     errors.assignmentMarks = 'Assignment marks must be between 0 and 10.';
   }
 
-  const rawBacklogs = draft.previousBacklogs.trim();
-  const previousBacklogs = Number(rawBacklogs);
-  if (
-    rawBacklogs === '' ||
-    !Number.isInteger(previousBacklogs) ||
-    previousBacklogs < 0 ||
-    previousBacklogs > 50
-  ) {
-    errors.previousBacklogs =
-      'Previous backlogs must be a whole number from 0 to 50.';
-  }
-
   if (Object.keys(errors).length > 0) {
     return { errors, parsed: null };
   }
@@ -278,12 +248,10 @@ export function validateStudentFormDraft(draft: StudentFormDraft): {
       branch,
       section,
       currentSemester: semester,
-      previousSemesterSgpa: sgpaValue,
       overallCgpa: cgpaValue,
       attendancePercent,
       internalMarks,
       assignmentMarks,
-      previousBacklogs,
     }),
   };
 }
@@ -410,7 +378,6 @@ export async function saveStudentPredictionToFirestore(
     attendancePercent: normalized.attendancePercent,
     internalMarks: normalized.internalMarks,
     assignmentMarks: normalized.assignmentMarks,
-    previousBacklogs: normalized.previousBacklogs,
     academicRisk: prediction.academicRisk,
     performanceCategory: prediction.performanceCategory,
     academicScore: prediction.academicScore,
@@ -439,10 +406,8 @@ export async function saveStudentPredictionToFirestore(
   };
 
   if (normalized.currentSemester === 1) {
-    documentData.previousSemesterSgpa = null;
     documentData.overallCgpa = null;
   } else {
-    documentData.previousSemesterSgpa = normalized.previousSemesterSgpa;
     documentData.overallCgpa = normalized.overallCgpa;
   }
 
@@ -558,7 +523,6 @@ export async function saveBulkPredictionsToFirestore(
         attendancePercent: normalized.attendancePercent,
         internalMarks: normalized.internalMarks,
         assignmentMarks: normalized.assignmentMarks,
-        previousBacklogs: normalized.previousBacklogs,
         academicRisk: row.prediction.academicRisk,
         performanceCategory: row.prediction.performanceCategory,
         academicScore: row.prediction.academicScore,
@@ -589,10 +553,8 @@ export async function saveBulkPredictionsToFirestore(
       };
 
       if (normalized.currentSemester === 1) {
-        documentData.previousSemesterSgpa = null;
         documentData.overallCgpa = null;
       } else {
-        documentData.previousSemesterSgpa = normalized.previousSemesterSgpa;
         documentData.overallCgpa = normalized.overallCgpa;
       }
 

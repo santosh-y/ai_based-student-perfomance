@@ -110,7 +110,7 @@ service cloud.firestore {
     function isValidStudentRecord(data) {
       return data.keys().hasAll([
           'recordId', 'studentId', 'studentName', 'currentSemester',
-          'attendancePercent', 'internalMarks', 'assignmentMarks', 'previousBacklogs',
+          'attendancePercent', 'internalMarks', 'assignmentMarks',
           'academicRisk', 'performanceCategory', 'academicScore', 'riskScore',
           'predictionReasons', 'facultyRecommendations', 'predictionSource',
           'ownerUid', 'createdAt', 'updatedAt'
@@ -137,14 +137,14 @@ service cloud.firestore {
             (!('overallCgpa' in data) || data.overallCgpa == null)
           ) || (
             data.currentSemester >= 2 && data.currentSemester <= 8 &&
-            'previousSemesterSgpa' in data && data.previousSemesterSgpa is number && data.previousSemesterSgpa >= 0 && data.previousSemesterSgpa <= 10 &&
+            (!('previousSemesterSgpa' in data) || data.previousSemesterSgpa == null || (data.previousSemesterSgpa is number && data.previousSemesterSgpa >= 0 && data.previousSemesterSgpa <= 10)) &&
             'overallCgpa' in data && data.overallCgpa is number && data.overallCgpa >= 0 && data.overallCgpa <= 10
           )
         )
         && data.attendancePercent is number && data.attendancePercent >= 0 && data.attendancePercent <= 100
         && data.internalMarks is number && data.internalMarks >= 0 && data.internalMarks <= 50
         && data.assignmentMarks is number && data.assignmentMarks >= 0 && data.assignmentMarks <= 10
-        && data.previousBacklogs is number && data.previousBacklogs >= 0 && data.previousBacklogs <= 50
+        && (!('previousBacklogs' in data) || (data.previousBacklogs is number && data.previousBacklogs >= 0 && data.previousBacklogs <= 50))
         && data.academicRisk in ['At Risk', 'Not At Risk']
         && data.performanceCategory in ['Excellent', 'Good', 'Average', 'Poor']
         && data.academicScore is number && data.academicScore >= 0 && data.academicScore <= 100

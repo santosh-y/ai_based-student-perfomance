@@ -39,12 +39,10 @@ const INITIAL_DRAFT: StudentFormDraft = {
   branch: CSE_BRANCH,
   section: 'A',
   currentSemester: 2,
-  previousSemesterSgpa: '',
   overallCgpa: '',
   attendancePercent: '',
   internalMarks: '',
   assignmentMarks: '',
-  previousBacklogs: '0',
 };
 
 interface SavedPredictionState {
@@ -82,7 +80,6 @@ export function IndividualPredictionPage({
         return {
           ...prev,
           currentSemester: 1,
-          previousSemesterSgpa: '',
           overallCgpa: '',
         };
       }
@@ -354,7 +351,7 @@ export function IndividualPredictionPage({
               )}
             </div>
 
-            {/* Semester 1 Rule vs Semesters 2-8 GPA Fields */}
+            {/* Semester 1 Rule vs Semesters 2-8 GPA Field */}
             {semesterIsOne ? (
               <div className="rounded-lg bg-blue-950/25 border border-blue-500/25 p-3.5 flex items-start gap-3 text-xs text-slate-300">
                 <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
@@ -362,64 +359,35 @@ export function IndividualPredictionPage({
                   <span className="font-medium text-slate-100">
                     Semester 1 Rule Active:
                   </span>{' '}
-                  Previous Semester SGPA and Overall CGPA fields are hidden and
-                  stored as <span className="font-mono text-blue-300">null</span>{' '}
-                  so missing first-semester GPAs are never treated as zero.
+                  Overall CGPA field is hidden and stored as{' '}
+                  <span className="font-mono text-blue-300">null</span> so
+                  missing first-semester GPAs are never treated as zero.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="previous-sgpa"
-                    className="block text-xs font-medium text-slate-300"
-                  >
-                    Previous Semester SGPA (0–10)
-                  </label>
-                  <input
-                    id="previous-sgpa"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="10"
-                    value={draft.previousSemesterSgpa}
-                    onChange={(e) =>
-                      updateField('previousSemesterSgpa', e.target.value)
-                    }
-                    placeholder="e.g. 7.85"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 font-mono tabular-nums placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                  {fieldErrors.previousSemesterSgpa && (
-                    <p className="text-xs text-rose-400">
-                      {fieldErrors.previousSemesterSgpa}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="overall-cgpa"
-                    className="block text-xs font-medium text-slate-300"
-                  >
-                    Overall CGPA (0–10)
-                  </label>
-                  <input
-                    id="overall-cgpa"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="10"
-                    value={draft.overallCgpa}
-                    onChange={(e) => updateField('overallCgpa', e.target.value)}
-                    placeholder="e.g. 7.60"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 font-mono tabular-nums placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                  {fieldErrors.overallCgpa && (
-                    <p className="text-xs text-rose-400">
-                      {fieldErrors.overallCgpa}
-                    </p>
-                  )}
-                </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="overall-cgpa"
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Overall CGPA (0–10)
+                </label>
+                <input
+                  id="overall-cgpa"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="10"
+                  value={draft.overallCgpa}
+                  onChange={(e) => updateField('overallCgpa', e.target.value)}
+                  placeholder="e.g. 7.60"
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 font-mono tabular-nums placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {fieldErrors.overallCgpa && (
+                  <p className="text-xs text-rose-400">
+                    {fieldErrors.overallCgpa}
+                  </p>
+                )}
               </div>
             )}
 
@@ -478,61 +446,32 @@ export function IndividualPredictionPage({
               </div>
             </div>
 
-            {/* Assignment Marks & Previous Backlogs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="assignment-marks"
-                  className="block text-xs font-medium text-slate-300"
-                >
-                  Assignment Marks (0–10)
-                </label>
-                <input
-                  id="assignment-marks"
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  max="10"
-                  value={draft.assignmentMarks}
-                  onChange={(e) =>
-                    updateField('assignmentMarks', e.target.value)
-                  }
-                  placeholder="e.g. 8.5"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 font-mono tabular-nums placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                {fieldErrors.assignmentMarks && (
-                  <p className="text-xs text-rose-400">
-                    {fieldErrors.assignmentMarks}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="previous-backlogs"
-                  className="block text-xs font-medium text-slate-300"
-                >
-                  Previous Backlogs (0–50)
-                </label>
-                <input
-                  id="previous-backlogs"
-                  type="number"
-                  step="1"
-                  min="0"
-                  max="50"
-                  value={draft.previousBacklogs}
-                  onChange={(e) =>
-                    updateField('previousBacklogs', e.target.value)
-                  }
-                  placeholder="e.g. 0"
-                  className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 font-mono tabular-nums placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                {fieldErrors.previousBacklogs && (
-                  <p className="text-xs text-rose-400">
-                    {fieldErrors.previousBacklogs}
-                  </p>
-                )}
-              </div>
+            {/* Assignment Marks */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="assignment-marks"
+                className="block text-xs font-medium text-slate-300"
+              >
+                Assignment Marks (0–10)
+              </label>
+              <input
+                id="assignment-marks"
+                type="number"
+                step="0.5"
+                min="0"
+                max="10"
+                value={draft.assignmentMarks}
+                onChange={(e) =>
+                  updateField('assignmentMarks', e.target.value)
+                }
+                placeholder="e.g. 8.5"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-sm text-slate-100 font-mono tabular-nums placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              {fieldErrors.assignmentMarks && (
+                <p className="text-xs text-rose-400">
+                  {fieldErrors.assignmentMarks}
+                </p>
+              )}
             </div>
 
             <div className="pt-2 flex flex-wrap items-center gap-3">

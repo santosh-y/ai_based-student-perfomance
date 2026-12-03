@@ -49,12 +49,10 @@ export interface StudentAcademicInput {
   branch?: CseBranch;
   section?: CseSection;
   currentSemester: number; // 1 - 8
-  previousSemesterSgpa: number | null; // Hidden & null for Semester 1; 0 - 10 for Semesters 2 - 8
   overallCgpa: number | null; // Hidden & null for Semester 1; 0 - 10 for Semesters 2 - 8
   attendancePercent: number; // 0 - 100
   internalMarks: number; // 0 - 50
   assignmentMarks: number; // 0 - 10
-  previousBacklogs: number; // >= 0
 }
 
 export type PredictionStatusType = 'ML_PREDICTED' | 'DEMO_RULE_BASED';
