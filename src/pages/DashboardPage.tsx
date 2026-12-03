@@ -52,8 +52,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       label: 'Total Students',
       value: loading ? '—' : String(summary.totalStudents),
       detail: isBootstrapAdmin
-        ? 'All saved Firestore records'
-        : 'Your saved Firestore records',
+        ? 'All CSE student records'
+        : 'Your CSE student records',
       icon: Users,
       accentClass: 'text-blue-400',
     },
@@ -119,12 +119,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-semibold text-white">
-            Academic Performance Overview
+            Academic Performance Overview (CSE)
           </h2>
-          <p className="text-sm text-slate-400">
-            Live metrics computed exclusively from saved Cloud Firestore student
-            records.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

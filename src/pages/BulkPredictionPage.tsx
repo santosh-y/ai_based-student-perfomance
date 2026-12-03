@@ -22,7 +22,6 @@ import {
   downloadPredictionResultsExcel,
   downloadValidationReportExcel,
   parseSpreadsheetFileBuffer,
-  REQUIRED_EXCEL_COLUMNS,
   validateAndParseWorksheetRows,
   type BulkEvaluatedRow,
   type ExcelValidationConfig,
@@ -364,13 +363,8 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-xl sm:text-2xl font-semibold text-white">
-            Bulk Student Prediction &amp; Section Analysis (CSE)
+            Bulk Student Prediction (CSE)
           </h2>
-          <p className="text-sm text-slate-400">
-            Upload any spreadsheet or data file (.xlsx, .xls, .csv, .tsv, .ods,
-            .json) to analyze CSE students across Sections A, B, and C, predict
-            overall performance, and identify top and at-risk performers.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -394,17 +388,44 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
         </div>
       </div>
 
-      {/* Upload & Column Contract Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Upload Zone */}
-        <section className="xl:col-span-7 rounded-xl bg-[#0F172A] border border-slate-800/80 p-6 space-y-5">
-          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-            <div className="flex items-center gap-2.5">
-              <FileSpreadsheet className="w-4 h-4 text-purple-400 shrink-0" />
-              <h3 className="text-base font-semibold text-white">
-                Upload CSE Student Roster (All Formats)
-              </h3>
+      {/* Upload Zone */}
+      <section className="rounded-xl bg-[#0F172A] border border-slate-800/80 p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+          <div className="flex items-center gap-2.5">
+            <FileSpreadsheet className="w-4 h-4 text-purple-400 shrink-0" />
+            <h3 className="text-base font-semibold text-white">
+              Upload CSE Student Roster
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="config-default-section"
+                className="text-xs text-slate-400 whitespace-nowrap"
+              >
+                Default Section:
+              </label>
+              <select
+                id="config-default-section"
+                value={defaultSection}
+                onChange={(e) => {
+                  const nextSec = e.target.value as CseSection;
+                  setDefaultSection(nextSec);
+                  if (parsedWorkbook?.rawMatrix) {
+                    revalidateLoadedWorkbook(activeValidationConfig, nextSec);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#080D1A] border border-slate-700/80 text-xs font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {CSE_SECTIONS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    CSE · Section {sec}
+                  </option>
+                ))}
+              </select>
             </div>
+
             {selectedFileName && (
               <button
                 type="button"
@@ -416,229 +437,83 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
               </button>
             )}
           </div>
+        </div>
 
-          {/* Configured Maximum Marks */}
-          <div className="rounded-lg bg-[#080D1A] border border-slate-800/80 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-200">
-                Configured Maximum Marks
-              </span>
-              <span className="text-[11px] font-mono text-slate-400">
-                Institutional Limits: Internal ≤ 50 · Assignment ≤ 10
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-1">
-                <label
-                  htmlFor="config-internal-max"
-                  className="block text-xs text-slate-300"
-                >
-                  Internal Marks Max (1–50)
-                </label>
-                <input
-                  id="config-internal-max"
-                  type="number"
-                  min={1}
-                  max={50}
-                  step="any"
-                  value={internalMaxInput}
-                  onChange={(e) => handleInternalMaxChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0F172A] border border-slate-700/80 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                {!internalMaxValid && (
-                  <p className="text-[11px] text-rose-400">
-                    Enter a configured maximum between 1 and 50.
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="config-assignment-max"
-                  className="block text-xs text-slate-300"
-                >
-                  Assignment Marks Max (1–10)
-                </label>
-                <input
-                  id="config-assignment-max"
-                  type="number"
-                  min={1}
-                  max={10}
-                  step="any"
-                  value={assignmentMaxInput}
-                  onChange={(e) => handleAssignmentMaxChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0F172A] border border-slate-700/80 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                {!assignmentMaxValid && (
-                  <p className="text-[11px] text-rose-400">
-                    Enter a configured maximum between 1 and 10.
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="config-default-section"
-                  className="block text-xs text-slate-300"
-                >
-                  Default CSE Section (if file omits Section column)
-                </label>
-                <select
-                  id="config-default-section"
-                  value={defaultSection}
-                  onChange={(e) => {
-                    const nextSec = e.target.value as CseSection;
-                    setDefaultSection(nextSec);
-                    if (parsedWorkbook?.rawMatrix) {
-                      revalidateLoadedWorkbook(activeValidationConfig, nextSec);
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0F172A] border border-slate-700/80 text-sm font-mono text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {CSE_SECTIONS.map((sec) => (
-                    <option key={sec} value={sec}>
-                      CSE · Section {sec}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={handleDrop}
+          className="rounded-xl border border-dashed border-slate-700 bg-[#080D1A]/70 p-8 text-center space-y-4 hover:border-blue-500/60 transition-colors"
+        >
+          <div className="w-11 h-11 rounded-xl bg-[#141F38] border border-slate-800 mx-auto flex items-center justify-center">
+            <Upload className="w-5 h-5 text-blue-400" />
           </div>
 
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDrop}
-            className="rounded-xl border border-dashed border-slate-700 bg-[#080D1A]/70 p-8 text-center space-y-4 hover:border-blue-500/60 transition-colors"
-          >
-            <div className="w-11 h-11 rounded-xl bg-[#141F38] border border-slate-800 mx-auto flex items-center justify-center">
-              <Upload className="w-5 h-5 text-blue-400" />
-            </div>
-
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-100">
-                {selectedFileName
-                  ? `Loaded: ${selectedFileName}${
-                      parsedWorkbook?.detectedFormat
-                        ? ` (${parsedWorkbook.detectedFormat})`
-                        : ''
-                    }`
-                  : 'Drag and drop any spreadsheet or data file here'}
-              </p>
-              <p className="text-xs text-slate-400">
-                Supports .xlsx, .xls, .xlsm, .xlsb, .ods, .csv, .tsv, .txt,
-                .json · Max 5 MB · Up to 500 rows
-              </p>
-            </div>
-
-            <div>
-              <input
-                ref={fileInputRef}
-                id="excel-file-upload"
-                type="file"
-                accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.csv,.tsv,.txt,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/json,application/vnd.oasis.opendocument.spreadsheet"
-                onChange={handleFileChange}
-                className="sr-only"
-              />
-              <label
-                htmlFor="excel-file-upload"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium cursor-pointer transition-colors"
-              >
-                <Upload className="w-4 h-4" />
-                <span>
-                  {selectedFileName ? 'Choose Another File' : 'Select File'}
-                </span>
-              </label>
-            </div>
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-slate-100">
+              {selectedFileName
+                ? `Loaded: ${selectedFileName}${
+                    parsedWorkbook?.detectedFormat
+                      ? ` (${parsedWorkbook.detectedFormat})`
+                      : ''
+                  }`
+                : 'Drag and drop any spreadsheet or data file here'}
+            </p>
+            <p className="text-xs text-slate-400">
+              Supports .xlsx, .xls, .xlsm, .xlsb, .ods, .csv, .tsv, .txt, .json
+            </p>
           </div>
 
-          {uploadError && (
-            <div
-              role="alert"
-              className="rounded-lg bg-rose-950/50 border border-rose-500/30 p-3.5 flex items-start gap-3 text-sm text-rose-200"
+          <div>
+            <input
+              ref={fileInputRef}
+              id="excel-file-upload"
+              type="file"
+              accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.csv,.tsv,.txt,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/json,application/vnd.oasis.opendocument.spreadsheet"
+              onChange={handleFileChange}
+              className="sr-only"
+            />
+            <label
+              htmlFor="excel-file-upload"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium cursor-pointer transition-colors"
             >
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <div className="space-y-1.5">
-                <span>{uploadError}</span>
-                {mlErrorMeta &&
-                  (mlErrorMeta.predictionStatus ||
-                    mlErrorMeta.endpointAttempted) && (
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-rose-300/90 pt-1 border-t border-rose-500/20">
-                      {mlErrorMeta.predictionStatus && (
-                        <span>Status: {mlErrorMeta.predictionStatus}</span>
-                      )}
-                      {mlErrorMeta.errorCode && (
-                        <span>Code: {mlErrorMeta.errorCode}</span>
-                      )}
-                      {mlErrorMeta.endpointAttempted && (
-                        <span>Endpoint: {mlErrorMeta.endpointAttempted}</span>
-                      )}
-                      {mlErrorMeta.fallbackUsed === false && (
-                        <span>Fallback Substituted: No</span>
-                      )}
-                    </div>
-                  )}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Required Column & Rules Reference */}
-        <section className="xl:col-span-5 rounded-xl bg-[#0F172A] border border-slate-800/80 p-6 space-y-4">
-          <h3 className="text-base font-semibold text-white pb-3 border-b border-slate-800/80">
-            Required Excel Columns &amp; Validation Rules
-          </h3>
-
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs text-slate-300">
-            {REQUIRED_EXCEL_COLUMNS.map((col, idx) => (
-              <li key={col.key} className="flex items-center gap-2">
-                <span className="font-mono text-blue-400">
-                  {String(idx + 1).padStart(2, '0')}.
-                </span>
-                <span className="font-mono text-slate-200">{col.label}</span>
-              </li>
-            ))}
-          </ul>
-
-          <div className="pt-3 border-t border-slate-800/80 space-y-2 text-xs text-slate-400 leading-relaxed">
-            <p>
-              <strong className="text-slate-200">CSE Branch &amp; Section:</strong>{' '}
-              Include an optional <span className="font-mono text-slate-300">Section</span>{' '}
-              column (<span className="font-mono text-blue-300">A</span>,{' '}
-              <span className="font-mono text-blue-300">B</span>, or{' '}
-              <span className="font-mono text-blue-300">C</span>), or choose a
-              default CSE section on the left. Only CSE branch is supported.
-            </p>
-            <p>
-              <strong className="text-slate-200">Supported Formats:</strong>{' '}
-              Upload <span className="font-mono text-slate-300">.xlsx</span>,{' '}
-              <span className="font-mono text-slate-300">.xls</span>,{' '}
-              <span className="font-mono text-slate-300">.csv</span>,{' '}
-              <span className="font-mono text-slate-300">.tsv</span>,{' '}
-              <span className="font-mono text-slate-300">.ods</span>, or{' '}
-              <span className="font-mono text-slate-300">.json</span>. Common
-              column header aliases (e.g. Roll No, SGPA, CGPA) are matched
-              automatically.
-            </p>
-            <p>
-              <strong className="text-slate-200">Semester 1 Rule:</strong>{' '}
-              <span className="font-mono text-slate-300">Overall CGPA</span>{' '}
-              is preserved as{' '}
-              <span className="font-mono text-blue-300">null</span> (never zero)
-              throughout preprocessing and prediction.
-            </p>
-            <p>
-              <strong className="text-slate-200">Semesters 2–8 Rule:</strong>{' '}
-              Overall CGPA is mandatory (0–10). Attendance must be 0–100, and
-              Internal / Assignment marks within their configured maximums.
-            </p>
-            <p>
-              <strong className="text-slate-200">No Partial Bypass:</strong>{' '}
-              Unique Student IDs are required, invalid rows are never silently
-              skipped, and predictions remain locked until 100% of records pass.
-            </p>
+              <Upload className="w-4 h-4" />
+              <span>
+                {selectedFileName ? 'Choose Another File' : 'Select File'}
+              </span>
+            </label>
           </div>
-        </section>
-      </div>
+        </div>
+
+        {uploadError && (
+          <div
+            role="alert"
+            className="rounded-lg bg-rose-950/50 border border-rose-500/30 p-3.5 flex items-start gap-3 text-sm text-rose-200"
+          >
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1.5">
+              <span>{uploadError}</span>
+              {mlErrorMeta &&
+                (mlErrorMeta.predictionStatus ||
+                  mlErrorMeta.endpointAttempted) && (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-rose-300/90 pt-1 border-t border-rose-500/20">
+                    {mlErrorMeta.predictionStatus && (
+                      <span>Status: {mlErrorMeta.predictionStatus}</span>
+                    )}
+                    {mlErrorMeta.errorCode && (
+                      <span>Code: {mlErrorMeta.errorCode}</span>
+                    )}
+                    {mlErrorMeta.endpointAttempted && (
+                      <span>Endpoint: {mlErrorMeta.endpointAttempted}</span>
+                    )}
+                    {mlErrorMeta.fallbackUsed === false && (
+                      <span>Fallback Substituted: No</span>
+                    )}
+                  </div>
+                )}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Dataset Validation Report */}
       {parsedWorkbook && parsedWorkbook.headerValid && (
