@@ -9,7 +9,11 @@ import {
   type ChartOptions,
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import type { CohortSummary, SemesterStats } from '../../lib/analyticsHelpers';
+import type {
+  CohortSummary,
+  OverallSectionReport,
+  SemesterStats,
+} from '../../lib/analyticsHelpers';
 
 ChartJS.register(
   ArcElement,
@@ -202,6 +206,162 @@ export function SemesterWiseAnalysisChart({
 
   return (
     <div className="h-72">
+      <Bar data={data} options={options} />
+    </div>
+  );
+}
+
+export function SectionPerformanceComparisonChart({
+  report,
+}: {
+  report: OverallSectionReport;
+}) {
+  if (report.totalStudents === 0) {
+    return (
+      <div className="h-64 flex items-center justify-center text-sm text-slate-400">
+        No CSE section records yet to compare Sections A, B, and C.
+      </div>
+    );
+  }
+
+  const data = {
+    labels: report.sections.map((s) => `Section ${s.section}`),
+    datasets: [
+      {
+        label: 'Mean Score',
+        data: report.sections.map((s) => s.avgAcademicScore ?? 0),
+        backgroundColor: 'rgba(59, 130, 246, 0.85)',
+        borderRadius: 6,
+      },
+      {
+        label: 'Best Score',
+        data: report.sections.map((s) => s.bestPerformer?.academicScore ?? 0),
+        backgroundColor: 'rgba(16, 185, 129, 0.85)',
+        borderRadius: 6,
+      },
+      {
+        label: 'Worst Score',
+        data: report.sections.map((s) => s.worstPerformer?.academicScore ?? 0),
+        backgroundColor: 'rgba(244, 63, 94, 0.85)',
+        borderRadius: 6,
+      },
+    ],
+  };
+
+  const options: ChartOptions<'bar'> = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'top',
+        align: 'end',
+        labels: {
+          color: '#CBD5E1',
+          usePointStyle: true,
+          font: { family: 'DM Sans, sans-serif', size: 12 },
+        },
+      },
+    },
+    scales: {
+      x: {
+        ticks: { color: TICK_COLOR, font: { family: 'DM Sans, sans-serif' } },
+        grid: { display: false },
+      },
+      y: {
+        beginAtZero: true,
+        max: 100,
+        ticks: {
+          color: TICK_COLOR,
+          font: { family: 'JetBrains Mono, monospace' },
+        },
+        grid: { color: GRID_COLOR },
+      },
+    },
+  };
+
+  return (
+    <div className="h-64">
+      <Bar data={data} options={options} />
+    </div>
+  );
+}
+
+const CATEGORY_COLORS: Record<string, string> = {
+  Excellent: 'rgba(16, 185, 129, 0.85)',
+  Good: 'rgba(59, 130, 246, 0.85)',
+  Average: 'rgba(245, 158, 11, 0.85)',
+  Poor: 'rgba(244, 63, 94, 0.85)',
+};
+
+export function OverallStudentPerformanceChart({
+  report,
+}: {
+  report: OverallSectionReport;
+}) {
+  if (report.students.length === 0) {
+    return (
+      <div className="h-64 flex items-center justify-center text-sm text-slate-400">
+        No student evaluations yet to plot overall performance prediction.
+      </div>
+    );
+  }
+
+  const displayedStudents = report.students.slice(0, 40);
+  const data = {
+    labels: displayedStudents.map(
+      (s) => `${s.studentName} (${s.section})`
+    ),
+    datasets: [
+      {
+        label: 'Predicted Academic Score',
+        data: displayedStudents.map((s) => s.academicScore),
+        backgroundColor: displayedStudents.map(
+          (s) => CATEGORY_COLORS[s.performanceCategory] ?? 'rgba(59, 130, 246, 0.85)'
+        ),
+        borderRadius: 5,
+      },
+    ],
+  };
+
+  const options: ChartOptions<'bar'> = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          afterLabel: (ctx) => {
+            const student = displayedStudents[ctx.dataIndex];
+            if (!student) return '';
+            return `ID: ${student.studentId} · Sec ${student.section} · ${student.performanceCategory} (${student.academicRisk})`;
+          },
+        },
+      },
+    },
+    scales: {
+      x: {
+        ticks: {
+          color: TICK_COLOR,
+          maxRotation: 45,
+          minRotation: 25,
+          font: { family: 'DM Sans, sans-serif', size: 11 },
+        },
+        grid: { display: false },
+      },
+      y: {
+        beginAtZero: true,
+        max: 100,
+        ticks: {
+          color: TICK_COLOR,
+          font: { family: 'JetBrains Mono, monospace' },
+        },
+        grid: { color: GRID_COLOR },
+      },
+    },
+  };
+
+  return (
+    <div className="h-64">
       <Bar data={data} options={options} />
     </div>
   );

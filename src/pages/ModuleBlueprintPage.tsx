@@ -42,7 +42,7 @@ const MODULE_SPECS: Record<
       {
         label: 'No Silent Fallback',
         detail:
-          'When PYTHON_ML_API_URL is configured, failed, unavailable, or invalid ML predictions return an explicit error status (ML_UNAVAILABLE / ML_ERROR) instead of silently substituting rule-based scoring. Demo Rule-Based Standby runs only when the ML URL is unset.',
+          'When PYTHON_ML_API_URL is configured, failed, unavailable, or invalid ML predictions return an explicit error status (ML_UNAVAILABLE / ML_ERROR) instead of silently substituting rule-based scoring.',
       },
       {
         label: 'Transparency Note',

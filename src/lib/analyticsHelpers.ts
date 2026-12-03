@@ -26,15 +26,12 @@ export interface SemesterStats {
   avgAttendance: number | null;
 }
 
-export type RecordOriginFilter = 'ALL' | 'REAL_ONLY' | 'DEMO_ONLY';
-
 export interface StudentRecordFilters {
   searchQuery: string;
   section?: 'ALL' | CseSection;
   semester: 'ALL' | number;
   academicRisk: 'ALL' | AcademicRiskStatus;
   performanceCategory: 'ALL' | PerformanceCategory;
-  recordOrigin?: RecordOriginFilter;
 }
 
 export interface SectionPerformer {
@@ -68,6 +65,7 @@ export interface OverallSectionReport {
   overallAvgScore: number | null;
   overallPerformance: PerformanceCategory | null;
   sections: SectionPerformanceSummary[];
+  students: SectionPerformer[];
   overallBestPerformer: SectionPerformer | null;
   overallWorstPerformer: SectionPerformer | null;
 }
@@ -265,14 +263,6 @@ export function filterStudentRecords(
       return false;
     }
 
-    if (filters.recordOrigin === 'REAL_ONLY' && record.isDemo === true) {
-      return false;
-    }
-
-    if (filters.recordOrigin === 'DEMO_ONLY' && record.isDemo !== true) {
-      return false;
-    }
-
     return true;
   });
 }
@@ -430,6 +420,7 @@ export function computeSectionPerformanceReport(
     overallPerformance:
       overallAvgScore !== null ? classifyScoreToCategory(overallAvgScore) : null,
     sections,
+    students: [...allPerformers].sort(compareBestPerformer),
     overallBestPerformer,
     overallWorstPerformer,
   };

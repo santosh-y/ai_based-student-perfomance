@@ -1,5 +1,9 @@
-import { Award, TrendingDown, Users } from 'lucide-react';
+import { Award, BarChart3, TrendingDown, Users } from 'lucide-react';
 import type { OverallSectionReport } from '../lib/analyticsHelpers';
+import {
+  OverallStudentPerformanceChart,
+  SectionPerformanceComparisonChart,
+} from './charts/AcademicCharts';
 
 interface SectionPerformancePanelProps {
   report: OverallSectionReport;
@@ -241,6 +245,41 @@ export function SectionPerformancePanel({
             )}
           </div>
         ))}
+      </div>
+
+      {/* Overall Student Performance & Section Comparison Graphs */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+        <div className="rounded-xl bg-[#080D1A] border border-slate-800/90 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-blue-400 shrink-0" />
+              <h4 className="text-sm font-semibold text-white">
+                Section-Wise Performance Comparison (A, B, C)
+              </h4>
+            </div>
+            <span className="text-[11px] font-mono text-slate-400">
+              Mean · Best · Worst
+            </span>
+          </div>
+          <SectionPerformanceComparisonChart report={report} />
+        </div>
+
+        <div className="rounded-xl bg-[#080D1A] border border-slate-800/90 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-purple-400 shrink-0" />
+              <h4 className="text-sm font-semibold text-white">
+                Overall Student Performance Prediction Graph
+              </h4>
+            </div>
+            <span className="text-[11px] font-mono text-slate-400">
+              {report.students.length > 40
+                ? `Top 40 of ${report.students.length}`
+                : `${report.students.length} students`}
+            </span>
+          </div>
+          <OverallStudentPerformanceChart report={report} />
+        </div>
       </div>
     </section>
   );
