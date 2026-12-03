@@ -427,7 +427,7 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                 Institutional Limits: Internal ≤ 50 · Assignment ≤ 10
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1">
                 <label
                   htmlFor="config-internal-max"
@@ -474,6 +474,8 @@ export function BulkPredictionPage({ onNavigate }: BulkPredictionPageProps) {
                     Enter a configured maximum between 1 and 10.
                   </p>
                 )}
+              </div>
+
               <div className="space-y-1">
                 <label
                   htmlFor="config-default-section"
